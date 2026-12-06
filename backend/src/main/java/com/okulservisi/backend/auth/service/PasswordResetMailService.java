@@ -1,5 +1,6 @@
 package com.okulservisi.backend.auth.service;
 
+import com.okulservisi.backend.common.logging.LogMasking;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,7 +44,7 @@ public class PasswordResetMailService {
         } catch (Exception ex) {
             // E-posta gönderimi başarısız olsa bile reset-password akışı (var/yok ayrımı yapmama) bozulmamalı;
             // hata detayları (token/alıcı içeriği) loglanmaz, sadece gönderim başarısızlığı not edilir.
-            log.error("Şifre sıfırlama e-postası gönderilemedi (alıcı maskelenmiştir).", ex);
+            log.error("Şifre sıfırlama e-postası gönderilemedi (alıcı maskelenmiştir): {} {}", ex.getClass().getSimpleName(), LogMasking.sanitize(ex.getMessage()));
         }
     }
 }

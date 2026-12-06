@@ -1,7 +1,9 @@
 package com.okulservisi.backend.contract.service.impl;
 
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
+import com.okulservisi.backend.auth.security.CurrentActor;
 import com.okulservisi.backend.common.exception.BadRequestException;
+import com.okulservisi.backend.common.service.AuditLogService;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
 import com.okulservisi.backend.contract.dto.request.ContractApproveRequest;
@@ -27,6 +29,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -58,6 +61,7 @@ public class ContractServiceImpl implements ContractService {
     private final ParentStudentLinkRepository parentStudentLinkRepository;
     private final OperationalNotificationService notificationService;
     private final TripAudienceResolver audienceResolver;
+    private final AuditLogService auditLogService;
 
     @Override
     public Page<Contract> list(Long studentId, ContractStatus status, AuthenticatedUser principal, Pageable pageable) {
@@ -99,7 +103,7 @@ public class ContractServiceImpl implements ContractService {
         contract.setStartDate(request.startDate());
         contract.setEndDate(request.endDate());
         contract.setStatus(ContractStatus.ACTIVE);
-        return contractRepository.save(contract);
+        return audited("CONTRACT_CREATED", contractRepository.save(contract));
     }
 
     @Override
@@ -123,7 +127,7 @@ public class ContractServiceImpl implements ContractService {
             contract.setDiscountAmount(request.discountAmount());
         }
         contract.setEndDate(newEndDate);
-        return contractRepository.save(contract);
+        return audited("CONTRACT_UPDATED", contractRepository.save(contract));
     }
 
     @Override
@@ -134,7 +138,7 @@ public class ContractServiceImpl implements ContractService {
             throw new ConflictException("Sözleşme zaten iptal edilmiş.");
         }
         contract.setStatus(ContractStatus.CANCELLED);
-        return contractRepository.save(contract);
+        return audited("CONTRACT_CANCELLED", contractRepository.save(contract));
     }
 
     @Override
@@ -143,6 +147,12 @@ public class ContractServiceImpl implements ContractService {
         Contract contract = getById(id);
         if (contract.getStatus() != ContractStatus.PENDING_APPROVAL) {
             throw new ConflictException("Sadece PENDING_APPROVAL durumundaki bir sözleşme onaylanabilir.");
+        }
+        if (contract.getStudent().isTcConflict()) {
+            // D-1: öz-kayıttaki T.C. no başka bir öğrenci kaydıyla çakışıyor; ADMIN öğrenci kaydını düzeltene
+            // (PUT /students/{id} ile T.C. no) kadar onay verilmez.
+            throw new ConflictException("Öğrencinin T.C. kimlik numarası başka bir kayıtla çakışıyor."
+                    + " Onaydan önce öğrenci kaydını inceleyip düzeltin.", "STUDENT_TC_CONFLICT");
         }
         LocalDate effectiveStartDate = request.startDate() != null ? request.startDate() : contract.getStartDate();
         BigDecimal effectiveDiscountAmount =
@@ -155,7 +165,7 @@ public class ContractServiceImpl implements ContractService {
         contract.setStartDate(effectiveStartDate);
         contract.setDiscountAmount(effectiveDiscountAmount);
         contract.setStatus(ContractStatus.ACTIVE);
-        Contract saved = contractRepository.save(contract);
+        Contract saved = audited("CONTRACT_APPROVED", contractRepository.save(contract));
         // 2026-11-18 (docs/API.md §27): başvuru sonucu veliye bildirilir (aynı transaction).
         notificationService.notify(audienceResolver.parentUsersOfStudent(contract.getStudent().getId()),
                 "Öğrenci kayıt başvurunuz onaylandı",
@@ -175,7 +185,7 @@ public class ContractServiceImpl implements ContractService {
                 ? null : request.reason().trim();
         contract.setStatus(ContractStatus.CANCELLED);
         contract.setRejectionReason(reason);
-        Contract saved = contractRepository.save(contract);
+        Contract saved = audited("CONTRACT_REJECTED", contractRepository.save(contract));
 
         Student student = contract.getStudent();
         // Bildirim, veli bağları kapatılmadan ÖNCE alıcıları çözer (aynı transaction'da yazılır).
@@ -215,5 +225,15 @@ public class ContractServiceImpl implements ContractService {
 
     private Contract getById(Long id) {
         return contractRepository.findById(id).orElseThrow(() -> NotFoundException.of("Sözleşme", id));
+    }
+
+    /** Güvenlik denetimi D-8: sözleşme yaşam döngüsü değişiklikleri (ayrıntı: durum ve tutar; kişisel veri yok). */
+    private Contract audited(String action, Contract contract) {
+        Map<String, Object> detail = new java.util.LinkedHashMap<>();
+        detail.put("studentId", contract.getStudent().getId());
+        detail.put("status", contract.getStatus());
+        detail.put("monthlyFee", contract.getMonthlyFee());
+        auditLogService.record(CurrentActor.userIdOrNull(), action, "contract", contract.getId(), detail);
+        return contract;
     }
 }

@@ -14,7 +14,11 @@ import com.okulservisi.backend.auth.service.AuthService;
 import com.okulservisi.backend.auth.service.RegistrationVerificationIssuer;
 import com.okulservisi.backend.auth.service.SocialAuthService;
 import com.okulservisi.backend.auth.security.OpaqueTokenGenerator;
+import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
+import com.okulservisi.backend.auth.entity.SocialLinkTicket;
+import com.okulservisi.backend.auth.repository.SocialLinkTicketRepository;
+import java.util.List;
 import com.okulservisi.backend.common.exception.UnauthorizedException;
 import com.okulservisi.backend.user.entity.User;
 import com.okulservisi.backend.user.repository.UserRepository;
@@ -50,6 +54,11 @@ public class SocialAuthServiceImpl implements SocialAuthService {
     private final OpaqueTokenGenerator opaqueTokenGenerator;
     private final AuthService authService;
     private final PasswordEncoder passwordEncoder;
+    private final SocialLinkTicketRepository socialLinkTicketRepository;
+
+    static final long LINK_TICKET_TTL_MINUTES = 10;
+    private static final String INVALID_LINK_TICKET =
+            "Bağlanacak sosyal giriş isteği bulunamadı veya süresi doldu. Lütfen tekrar deneyin.";
 
     @Value("${app.security.internal-service-key:}")
     private String internalServiceKey;
@@ -93,9 +102,20 @@ public class SocialAuthServiceImpl implements SocialAuthService {
         Optional<User> activeUserWithSameEmail = userRepository.findByEmailIgnoreCase(request.email())
                 .filter(User::isActive);
         if (activeUserWithSameEmail.isPresent()) {
-            // Aynı e-postanın dönmesi otomatik bağlanma için yeterli KANIT sayılmaz.
+            // Aynı e-postanın dönmesi otomatik bağlanma için yeterli KANIT sayılmaz: kullanıcı mevcut
+            // parolasıyla giriş yaptıktan sonra, bu doğrulanmış OAuth akışına bağlı tek kullanımlık
+            // biletle bağlar (O-3).
+            String ticket = issueLinkTicket(activeUserWithSameEmail.get(), request);
             return SocialLoginResponse.needsLinking(
-                    "Bu e-postayla zaten bir hesabınız var, bağlamak için mevcut şifrenizle giriş yapın.");
+                    "Bu e-postayla zaten bir hesabınız var, bağlamak için mevcut şifrenizle giriş yapın.", ticket);
+        }
+
+        registrationRequestRepository.lockEmail(request.email().trim());
+        if (!registrationRequestRepository.findByEmailIgnoreCaseAndStatusIn(request.email().trim(), List.of(
+                RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION, RegistrationRequestStatus.EMAIL_VERIFIED)).isEmpty()) {
+            // Aynı e-postada açık bir kayıt talebi var (Y-1): sosyal kimlik bu talebe EKLENMEZ, talebin hiçbir
+            // alanı değişmez. Onaydan sonra kullanıcı NEEDS_LINKING akışıyla bağlayabilir.
+            return SocialLoginResponse.pendingApproval("Kayıt talebiniz zaten alındı, ADMIN onayı bekleniyor.");
         }
 
         RegistrationRequest registrationRequest = createRegistrationRequestFromSocial(request);
@@ -109,11 +129,25 @@ public class SocialAuthServiceImpl implements SocialAuthService {
         return SocialLoginResponse.pendingApproval("Kayıt talebiniz alındı, ADMIN onayı bekleniyor.");
     }
 
+    /**
+     * Güvenlik denetimi O-3: bağlanacak kimlik istek gövdesinden DEĞİL, BFF'in doğruladığı OAuth akışında
+     * üretilen bağlama biletinden okunur. Bilet tek kullanımlıktır (atomik claim), {@value #LINK_TICKET_TTL_MINUTES}
+     * dakika geçerlidir ve yalnızca üretildiği kullanıcının oturumuyla kullanılabilir. Geçersiz, süresi
+     * dolmuş, kullanılmış veya başka kullanıcıya ait biletler aynı genel hatayı alır.
+     */
     @Transactional
     @Override
     public void socialLink(AuthenticatedUser principal, SocialLinkRequest request) {
+        Instant now = Instant.now();
+        SocialLinkTicket ticket = socialLinkTicketRepository
+                .findByTicketHash(opaqueTokenGenerator.hash(request.linkTicket()))
+                .filter(t -> t.getUser().getId().equals(principal.getUserId()))
+                .orElseThrow(() -> new BadRequestException(INVALID_LINK_TICKET));
+        if (socialLinkTicketRepository.claim(ticket.getId(), now) == 0) {
+            throw new BadRequestException(INVALID_LINK_TICKET);
+        }
         Optional<OAuthIdentity> existing =
-                oAuthIdentityRepository.findByProviderAndProviderUserId(request.provider(), request.providerUserId());
+                oAuthIdentityRepository.findByProviderAndProviderUserId(ticket.getProvider(), ticket.getProviderUserId());
         if (existing.isPresent()) {
             OAuthIdentity identity = existing.get();
             boolean alreadyLinkedToPrincipal = identity.getUser() != null
@@ -123,14 +157,25 @@ public class SocialAuthServiceImpl implements SocialAuthService {
             }
             throw new ConflictException("Bu sosyal hesap başka bir kullanıcıya bağlı.");
         }
-        User user = userRepository.findById(principal.getUserId())
-                .orElseThrow(() -> new UnauthorizedException("Kullanıcı bulunamadı."));
         OAuthIdentity identity = new OAuthIdentity();
-        identity.setProvider(request.provider());
-        identity.setProviderUserId(request.providerUserId());
-        identity.setEmail(request.email());
-        identity.setUser(user);
+        identity.setProvider(ticket.getProvider());
+        identity.setProviderUserId(ticket.getProviderUserId());
+        identity.setEmail(ticket.getEmail());
+        identity.setUser(ticket.getUser());
         oAuthIdentityRepository.save(identity);
+    }
+
+    private String issueLinkTicket(User user, SocialLoginRequest request) {
+        String raw = opaqueTokenGenerator.generate();
+        SocialLinkTicket ticket = new SocialLinkTicket();
+        ticket.setTicketHash(opaqueTokenGenerator.hash(raw));
+        ticket.setUser(user);
+        ticket.setProvider(request.provider());
+        ticket.setProviderUserId(request.providerUserId());
+        ticket.setEmail(request.email());
+        ticket.setExpiresAt(Instant.now().plus(LINK_TICKET_TTL_MINUTES, java.time.temporal.ChronoUnit.MINUTES));
+        socialLinkTicketRepository.save(ticket);
+        return raw;
     }
 
     /**

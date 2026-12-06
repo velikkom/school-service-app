@@ -5,6 +5,10 @@ import com.okulservisi.backend.auth.entity.RegistrationRequest;
 import com.okulservisi.backend.auth.entity.RegistrationRequestStatus;
 import com.okulservisi.backend.auth.repository.OAuthIdentityRepository;
 import com.okulservisi.backend.auth.repository.RegistrationRequestRepository;
+import com.okulservisi.backend.auth.repository.SocialLinkTicketRepository;
+import com.okulservisi.backend.auth.entity.SocialLinkTicket;
+import com.okulservisi.backend.auth.security.OpaqueTokenGenerator;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -55,6 +59,12 @@ class SocialAuthControllerTest extends AbstractIntegrationTest {
 
     @Autowired
     private RegistrationRequestRepository registrationRequestRepository;
+
+    @Autowired
+    private SocialLinkTicketRepository socialLinkTicketRepository;
+
+    @Autowired
+    private OpaqueTokenGenerator opaqueTokenGenerator;
 
     private HttpHeaders authHeaderFor(User user) {
         String token = jwtService.generateAccessToken(user.getId(), user.getEmail(), user.getRole());
@@ -190,21 +200,83 @@ class SocialAuthControllerTest extends AbstractIntegrationTest {
         assertThat(wrongKeyResponse.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
-    // ---- social-link ----
+    // ---- social-link (güvenlik denetimi O-3): bağlama yalnızca doğrulanmış OAuth akışının ürettiği, kullanıcıya
+    // bağlı, kısa ömürlü ve tek kullanımlık bilet ile yapılır; gövdede sağlayıcı/kimlik iddiası kabul edilmez. ----
+    private String linkTicketViaSocialLogin(User user, OAuthProvider provider, String providerUserId) {
+        ResponseEntity<SocialLoginResponse> response = postSocialLogin(
+                new SocialLoginRequest(provider, providerUserId, user.getEmail(), true, user.getFullName()));
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().status()).isEqualTo(SocialLoginStatus.NEEDS_LINKING);
+        assertThat(response.getBody().linkTicket()).isNotBlank();
+        return response.getBody().linkTicket();
+    }
+
+    private String directTicket(User user, OAuthProvider provider, String providerUserId, Instant expiresAt) {
+        String raw = opaqueTokenGenerator.generate();
+        SocialLinkTicket ticket = new SocialLinkTicket();
+        ticket.setTicketHash(opaqueTokenGenerator.hash(raw));
+        ticket.setUser(user);
+        ticket.setProvider(provider);
+        ticket.setProviderUserId(providerUserId);
+        ticket.setEmail(user.getEmail());
+        ticket.setExpiresAt(expiresAt);
+        socialLinkTicketRepository.save(ticket);
+        return raw;
+    }
+
+    private <T> ResponseEntity<T> link(String ticket, User asUser, Class<T> type) {
+        return restTemplate().exchange("/api/auth/social-link", HttpMethod.POST,
+                new HttpEntity<>(new SocialLinkRequest(ticket), authHeaderFor(asUser)), type);
+    }
+
     @Test
-    void socialLink_newIdentity_bindsToAuthenticatedUser() {
+    void socialLink_withTicketFromVerifiedOAuth_bindsToAuthenticatedUser() {
         User user = TestUsers.createUser(userRepository, passwordEncoder, Role.PARENT, true);
         String providerUserId = uniqueProviderUserId();
+        String ticket = linkTicketViaSocialLogin(user, OAuthProvider.FACEBOOK, providerUserId);
 
-        ResponseEntity<Void> response = restTemplate().exchange(
-                "/api/auth/social-link", HttpMethod.POST,
-                new HttpEntity<>(new SocialLinkRequest(OAuthProvider.FACEBOOK, providerUserId, user.getEmail()), authHeaderFor(user)),
-                Void.class);
+        ResponseEntity<Void> response = link(ticket, user, Void.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         OAuthIdentity identity = oAuthIdentityRepository.findByProviderAndProviderUserId(OAuthProvider.FACEBOOK, providerUserId)
                 .orElseThrow();
         assertThat(identity.getUser().getId()).isEqualTo(user.getId());
+    }
+
+    @Test
+    void socialLink_ticketIsSingleUse() {
+        User user = TestUsers.createUser(userRepository, passwordEncoder, Role.PARENT, true);
+        String ticket = linkTicketViaSocialLogin(user, OAuthProvider.GOOGLE, uniqueProviderUserId());
+
+        assertThat(link(ticket, user, Void.class).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(link(ticket, user, ApiError.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void socialLink_ticketOfAnotherUser_isRejectedAndCreatesNoIdentity() {
+        User victim = TestUsers.createUser(userRepository, passwordEncoder, Role.PARENT, true);
+        User attacker = TestUsers.createUser(userRepository, passwordEncoder, Role.PARENT, true);
+        String providerUserId = uniqueProviderUserId();
+        String ticket = linkTicketViaSocialLogin(victim, OAuthProvider.GOOGLE, providerUserId);
+
+        ResponseEntity<ApiError> response = link(ticket, attacker, ApiError.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(oAuthIdentityRepository.findByProviderAndProviderUserId(OAuthProvider.GOOGLE, providerUserId)).isEmpty();
+        // Reddedilen deneme bileti yakmaz: asıl sahibi hâlâ bağlayabilir.
+        assertThat(link(ticket, victim, Void.class).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void socialLink_expiredOrForgedTicket_isRejected() {
+        User user = TestUsers.createUser(userRepository, passwordEncoder, Role.PARENT, true);
+        String providerUserId = uniqueProviderUserId();
+        String expired = directTicket(user, OAuthProvider.GOOGLE, providerUserId, Instant.now().minusSeconds(5));
+
+        assertThat(link(expired, user, ApiError.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(link("uydurma-" + UUID.randomUUID(), user, ApiError.class).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(oAuthIdentityRepository.findByProviderAndProviderUserId(OAuthProvider.GOOGLE, providerUserId)).isEmpty();
     }
 
     @Test
@@ -218,21 +290,19 @@ class SocialAuthControllerTest extends AbstractIntegrationTest {
         identity.setEmail(owner.getEmail());
         identity.setUser(owner);
         oAuthIdentityRepository.save(identity);
+        String ticket = directTicket(other, OAuthProvider.X, providerUserId, Instant.now().plusSeconds(300));
 
-        ResponseEntity<ApiError> response = restTemplate().exchange(
-                "/api/auth/social-link", HttpMethod.POST,
-                new HttpEntity<>(new SocialLinkRequest(OAuthProvider.X, providerUserId, other.getEmail()), authHeaderFor(other)),
-                ApiError.class);
+        ResponseEntity<ApiError> response = link(ticket, other, ApiError.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(oAuthIdentityRepository.findByProviderAndProviderUserId(OAuthProvider.X, providerUserId)
+                .orElseThrow().getUser().getId()).isEqualTo(owner.getId());
     }
 
     @Test
     void socialLink_withoutAuthentication_returns401() {
         ResponseEntity<ApiError> response = restTemplate().postForEntity(
-                "/api/auth/social-link",
-                new SocialLinkRequest(OAuthProvider.GOOGLE, uniqueProviderUserId(), uniqueEmail()),
-                ApiError.class);
+                "/api/auth/social-link", new SocialLinkRequest("herhangi-bir-bilet"), ApiError.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }

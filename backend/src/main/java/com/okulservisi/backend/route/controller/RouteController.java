@@ -77,7 +77,7 @@ public class RouteController {
     }
 
     @PatchMapping(RouteApiPaths.ROUTE_BY_ID)
-    public ResponseEntity<RouteResponse> update(@PathVariable Long id, @RequestBody RouteUpdateRequest request) {
+    public ResponseEntity<RouteResponse> update(@PathVariable Long id, @Valid @RequestBody RouteUpdateRequest request) {
         return ResponseEntity.ok(routeMapper.toResponse(routeService.update(id, request)));
     }
 }

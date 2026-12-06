@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { BFF_COOKIE_SECRET, OAUTH_REDIRECT_BASE_URL } from "@/lib/auth/env";
+import { getBffCookieSecret, OAUTH_REDIRECT_BASE_URL } from "@/lib/auth/env";
 
 export const OAUTH_STATE_COOKIE = "ssp_oauth_state";
 export const OAUTH_PENDING_LINK_COOKIE = "ssp_oauth_pending_link";
@@ -11,7 +11,7 @@ function base64url(buffer) {
 }
 
 function sign(payload) {
-  return crypto.createHmac("sha256", BFF_COOKIE_SECRET).update(payload).digest("hex");
+  return crypto.createHmac("sha256", getBffCookieSecret()).update(payload).digest("hex");
 }
 
 export function redirectUri(providerId) {
@@ -70,10 +70,9 @@ export function unpackOAuthState(cookieValue) {
  * HİÇBİR ZAMAN okunabilir açılmaz — `/api/auth/social-link` BFF route'u bunu sunucu tarafında
  * okuyup backend isteğini KENDİSİ kurar, istemci sadece boş bir POST atar.
  */
-export function packPendingLink({ provider, providerUserId, email }) {
+export function packPendingLink({ linkTicket, email }) {
   const payload = JSON.stringify({
-    provider,
-    providerUserId,
+    linkTicket,
     email,
     exp: Date.now() + PENDING_LINK_TTL_SECONDS * 1000,
   });

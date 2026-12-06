@@ -1,5 +1,6 @@
 package com.okulservisi.backend.auth.security;
 
+import com.okulservisi.backend.common.config.secrets.SecretPolicy;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.Setter;
@@ -7,8 +8,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * JWT ayarları. docs/SECURITY.md kuralı: {@code JWT_SECRET} 32 byte'tan kısaysa uygulama
- * başlarken fail-fast hata verir. Bu kontrol bean oluşturulurken ({@code @PostConstruct}) yapılır,
+ * JWT ayarları. docs/SECURITY.md kuralı: {@code JWT_SECRET} geçersizse (örnek değer, Base64 değil,
+ * 32 bayttan kısa) uygulama başlarken fail-fast hata verir. Bu kontrol bean oluşturulurken ({@code @PostConstruct}) yapılır,
  * yani ApplicationContext tamamlanmadan (ilk bean refresh aşamasında) başarısız olur ve uygulama
  * hiçbir isteği kabul etmeden kapanır.
  */
@@ -18,35 +19,31 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "app.jwt")
 public class JwtProperties {
 
-    private static final int MIN_SECRET_BYTES = 32;
-
-    /** Base64 veya düz metin olabilir; en az 32 byte (256 bit) olmalıdır. */
+    /** Base64 kodlu, çözüldüğünde en az 32 bayt (256 bit) rastgele değer. */
     private String secret;
+    @lombok.Getter(lombok.AccessLevel.NONE)
+    @lombok.Setter(lombok.AccessLevel.NONE)
+    private byte[] keyBytes;
     private long accessTokenTtlMinutes = 15;
     private long refreshTokenTtlDays = 7;
     /** "Beni hatırla" işaretlendiğinde kullanılan, daha uzun refresh token TTL'i (bkz. docs/SECURITY.md). */
     private long refreshTokenTtlDaysRememberMe = 30;
 
+    /**
+     * Örnek/yer tutucu, Base64 olmayan, çözüldüğünde 32 bayttan kısa veya düşük entropili anahtarlar
+     * reddedilir (bkz. {@link SecretPolicy#requireBase64Key}). Önceki sürüm Base64 çözülemeyen
+     * değerleri düz UTF-8 bayt olarak kabul ediyordu; bu geri dönüş kaldırıldı (geçiş: docs/SECURITY.md).
+     */
     @PostConstruct
     public void validate() {
-        if (secret == null || secret.isBlank()) {
-            throw new IllegalStateException(
-                    "JWT_SECRET ortam değişkeni tanımlı değil. Uygulama güvenlik nedeniyle başlatılamıyor.");
-        }
-        byte[] rawBytes = resolveKeyBytes();
-        if (rawBytes.length < MIN_SECRET_BYTES) {
-            throw new IllegalStateException(
-                    "JWT_SECRET en az " + MIN_SECRET_BYTES + " byte (256 bit) olmalıdır, mevcut: "
-                            + rawBytes.length + " byte. Uygulama güvenlik nedeniyle başlatılamıyor.");
-        }
+        keyBytes = SecretPolicy.requireBase64Key("JWT_SECRET", secret);
     }
 
-    /** Secret'i Base64 olarak decode etmeyi dener; başarısız olursa ham UTF-8 byte'ları kullanır. */
+    /** Doğrulanmış (Base64 çözülmüş) imzalama anahtarı. */
     public byte[] resolveKeyBytes() {
-        try {
-            return java.util.Base64.getDecoder().decode(secret);
-        } catch (IllegalArgumentException ex) {
-            return secret.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (keyBytes == null) {
+            validate();
         }
+        return keyBytes.clone();
     }
 }

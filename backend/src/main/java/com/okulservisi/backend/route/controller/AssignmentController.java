@@ -70,7 +70,7 @@ public class AssignmentController {
 
     @PatchMapping(RouteApiPaths.ASSIGNMENT_BY_ID)
     @AdminOnly
-    public ResponseEntity<AssignmentResponse> update(@PathVariable Long id, @RequestBody AssignmentUpdateRequest request) {
+    public ResponseEntity<AssignmentResponse> update(@PathVariable Long id, @Valid @RequestBody AssignmentUpdateRequest request) {
         return ResponseEntity.ok(assignmentMapper.toResponse(assignmentService.update(id, request)));
     }
 }

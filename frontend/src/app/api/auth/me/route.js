@@ -1,5 +1,5 @@
 import { readAuthCookies, setAuthCookies, clearAuthCookies } from "@/lib/auth/authCookies";
-import { refreshAccessToken } from "@/lib/auth/authSession";
+import { refreshAccessToken, refreshedCookieValues } from "@/lib/auth/authSession";
 import { callBackend, passthrough } from "@/lib/auth/proxyHandler";
 import { unauthorized, badGateway } from "@/lib/auth/serverApiError";
 
@@ -33,6 +33,7 @@ export async function GET(request) {
     return badGateway(path);
   }
   const response = await passthrough(retry);
-  setAuthCookies(response, { accessToken: refreshed.accessToken, refreshToken: refreshed.refreshToken }, { rotateCsrf: false });
+  const cookieValues = refreshedCookieValues(refreshed);
+  setAuthCookies(response, cookieValues.tokens, cookieValues.options);
   return response;
 }

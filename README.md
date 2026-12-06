@@ -76,12 +76,29 @@ The acceptance runs used Spring Boot, an isolated PostgreSQL database, and Mailp
 
 Prerequisites are JDK 17, Node.js 20.19+, Docker Desktop, and PowerShell.
 
-From the repository root, create the local configuration files for PostgreSQL, Mailpit, and the application. Replace the placeholder secrets in `.env` (`JWT_SECRET`, `BFF_COOKIE_SECRET`, `BOOTSTRAP_ADMIN_PASSWORD`) and copy the same `BFF_COOKIE_SECRET` into `frontend/.env.local`. Neither file is committed.
+From the repository root, create the local configuration files for PostgreSQL, Mailpit, and the application. Neither file is committed.
 
 ```powershell
 Copy-Item .env.example .env
 Copy-Item frontend\.env.example frontend\.env.local
 ```
+
+The example values that start with `REPLACE_WITH_` are rejected on purpose, so the backend, the BFF and Compose refuse to start until you replace them. Generate a separate random value for each secret with the .NET cryptographic generator (not `Get-Random`):
+
+```powershell
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+```
+
+| Variable | Where | Rule |
+| --- | --- | --- |
+| `POSTGRES_PASSWORD`, `DB_PASSWORD` | `.env` | Same value in both. |
+| `JWT_SECRET` | `.env` | Base64, at least 32 random bytes. |
+| `DATA_ENCRYPTION_KEY` | `.env` | Base64, at least 32 random bytes. Back it up separately; encrypted fields cannot be read without it. |
+| `INTERNAL_SERVICE_KEY` | `.env` and `frontend/.env.local` | Same value in both, at least 32 characters. |
+| `BFF_COOKIE_SECRET` | `.env` and `frontend/.env.local` | At least 32 characters. |
+| `BOOTSTRAP_ADMIN_PASSWORD` | `.env` | At least 10 characters, at most 72 UTF-8 bytes. |
+
+Keep `SPRING_PROFILES_ACTIVE=dev` for local work; the default profile is `prod`. If an existing local database still uses the old example password, see "Rotating secrets" in `docs/SECURITY.md`.
 
 After editing the files, start PostgreSQL and Mailpit:
 

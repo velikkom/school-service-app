@@ -1,5 +1,7 @@
 package com.okulservisi.backend.contract.dto.request;
 
+import jakarta.validation.constraints.Size;
+
 /**
  * docs/API.md §19: {@code POST /api/contracts/{id}/reject} (ADMIN) {@code { reason? }}.
  *
@@ -9,5 +11,5 @@ package com.okulservisi.backend.contract.dto.request;
  * {@code ContractUpdateRequest}/{@code StudentUpdateRequest} emsali: şekil örtüşse de domain'ler
  * arası DTO paylaşımı bu projede YOK) ve ileride contract-reddi için şekiller ayrışabilir.
  */
-public record ContractRejectRequest(String reason) {
+public record ContractRejectRequest(@Size(max = 500, message = "Gerekçe en fazla 500 karakter olabilir.") String reason) {
 }

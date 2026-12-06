@@ -58,7 +58,7 @@ public class StopController {
 
     @PatchMapping(RouteApiPaths.STOP_BY_ID)
     public ResponseEntity<StopResponse> update(@PathVariable Long routeId, @PathVariable Long stopId,
-            @RequestBody StopUpdateRequest request) {
+            @Valid @RequestBody StopUpdateRequest request) {
         return ResponseEntity.ok(stopMapper.toResponse(stopService.update(routeId, stopId, request)));
     }
 

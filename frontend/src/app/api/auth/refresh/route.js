@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { readAuthCookies, setAuthCookies, clearAuthCookies } from "@/lib/auth/authCookies";
-import { refreshAccessToken } from "@/lib/auth/authSession";
+import { refreshAccessToken, refreshedCookieValues } from "@/lib/auth/authSession";
 import { isCsrfValid } from "@/lib/auth/csrf";
 import { csrfForbidden, unauthorized } from "@/lib/auth/serverApiError";
 
@@ -27,10 +27,7 @@ export async function POST(request) {
   }
 
   const response = NextResponse.json({ message: "Oturum yenilendi." });
-  setAuthCookies(
-    response,
-    { accessToken: refreshed.accessToken, refreshToken: refreshed.refreshToken },
-    { rotateCsrf: false }
-  );
+  const cookieValues = refreshedCookieValues(refreshed);
+  setAuthCookies(response, cookieValues.tokens, cookieValues.options);
   return response;
 }

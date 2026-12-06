@@ -16,4 +16,10 @@ public interface PasswordManagementService {
     void forgotPassword(ForgotPasswordRequest request, String clientIp);
 
     void resetPassword(ResetPasswordRequest request, String clientIp);
+
+    /**
+     * Kullanıcıya parola belirleme (sıfırlama) bağlantısı gönderir. Y-1 geçişi: parolası doğrulanmış
+     * akışla belirlenmemiş eski kayıt talepleri onaylandığında kullanılır.
+     */
+    void sendPasswordSetupLink(com.okulservisi.backend.user.entity.User user);
 }

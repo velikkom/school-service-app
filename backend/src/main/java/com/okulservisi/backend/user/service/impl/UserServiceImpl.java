@@ -1,6 +1,8 @@
 package com.okulservisi.backend.user.service.impl;
 
+import com.okulservisi.backend.auth.security.CurrentActor;
 import com.okulservisi.backend.auth.service.TokenRevocationService;
+import com.okulservisi.backend.common.service.AuditLogService;
 import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
@@ -22,6 +24,7 @@ import com.okulservisi.backend.user.repository.UserRepository;
 import com.okulservisi.backend.user.repository.UserSpecifications;
 import com.okulservisi.backend.user.service.UserService;
 import java.security.SecureRandom;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -50,6 +53,7 @@ public class UserServiceImpl implements UserService {
     private final HostessRepository hostessRepository;
     private final ParentRepository parentRepository;
     private final StudentRepository studentRepository;
+    private final AuditLogService auditLogService;
 
     @Override
     public Page<User> list(Role role, Boolean isActive, String q, Pageable pageable) {
@@ -88,6 +92,7 @@ public class UserServiceImpl implements UserService {
         user.setActive(true);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
         User saved = userRepository.save(user);
+        audit("USER_CREATED", saved.getId(), Map.of("role", saved.getRole()));
 
         return new UserCreateResponse(userMapper.toResponse(saved), serverGenerated ? rawPassword : null);
     }
@@ -124,6 +129,7 @@ public class UserServiceImpl implements UserService {
 
         if (activeChanging) {
             tokenRevocationService.revokeAllRefreshTokensForUser(saved.getId());
+            audit("USER_ACTIVE_CHANGED", saved.getId(), Map.of("active", saved.isActive()));
         }
         return saved;
     }
@@ -160,6 +166,7 @@ public class UserServiceImpl implements UserService {
 
         if (roleActuallyChanging) {
             tokenRevocationService.revokeAllRefreshTokensForUser(user.getId());
+            audit("USER_ROLE_CHANGED", user.getId(), Map.of("from", previousRole, "to", newRole));
         }
         return user;
     }
@@ -211,6 +218,7 @@ public class UserServiceImpl implements UserService {
         user.setActive(false);
         User saved = userRepository.save(user);
         tokenRevocationService.revokeAllRefreshTokensForUser(saved.getId());
+        audit("USER_ACTIVE_CHANGED", saved.getId(), Map.of("active", false));
         return saved;
     }
 
@@ -218,8 +226,18 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public User activate(Long id) {
         User user = getById(id);
+        boolean changing = !user.isActive();
         user.setActive(true);
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+        if (changing) {
+            audit("USER_ACTIVE_CHANGED", saved.getId(), Map.of("active", true));
+        }
+        return saved;
+    }
+
+    /** Güvenlik denetimi D-8: kritik hesap değişiklikleri; ayrıntıda kişisel veri yok (yalnızca rol/durum). */
+    private void audit(String action, Long userId, Map<String, ?> detail) {
+        auditLogService.record(CurrentActor.userIdOrNull(), action, "app_user", userId, detail);
     }
 
     private void assertNotLastActiveAdmin(Long excludingUserId) {

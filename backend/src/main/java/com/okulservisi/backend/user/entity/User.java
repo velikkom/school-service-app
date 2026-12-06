@@ -45,4 +45,11 @@ public class User extends BaseAuditable {
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
+
+    /**
+     * Access token sürümü (güvenlik denetimi D-5): parola değişikliği/sıfırlama, rol veya aktiflik
+     * değişikliğinde artırılır; JWT'deki {@code ver} talebi eşleşmeyen token'lar reddedilir.
+     */
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion;
 }

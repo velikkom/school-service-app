@@ -65,7 +65,7 @@ public class UserController {
     }
 
     @PatchMapping(UserApiPaths.BY_ID)
-    public ResponseEntity<UserResponse> update(@PathVariable Long id, @RequestBody UserUpdateRequest request) {
+    public ResponseEntity<UserResponse> update(@PathVariable Long id, @Valid @RequestBody UserUpdateRequest request) {
         return ResponseEntity.ok(userMapper.toResponse(userService.update(id, request)));
     }
 

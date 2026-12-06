@@ -1,5 +1,6 @@
 package com.okulservisi.backend.parent.service.impl;
 
+import com.okulservisi.backend.common.crypto.SensitiveDataCipher;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
 import com.okulservisi.backend.parent.dto.request.ParentCreateRequest;
@@ -27,6 +28,7 @@ public class ParentServiceImpl implements ParentService {
     private final ParentRepository parentRepository;
     private final UserProfileLinkValidator userProfileLinkValidator;
     private final ParentMapper parentMapper;
+    private final SensitiveDataCipher sensitiveDataCipher;
 
     @Override
     public Page<Parent> list(String q, Pageable pageable) {
@@ -51,6 +53,7 @@ public class ParentServiceImpl implements ParentService {
         if (parentRepository.existsByUserId(user.getId())) {
             throw new ConflictException("Bu kullanıcı için zaten bir veli profili var.");
         }
+        assertTcNoAvailable(request.tcNo(), null);
         Parent parent = new Parent();
         parent.setUser(user);
         parent.setFullName(request.fullName());
@@ -63,7 +66,24 @@ public class ParentServiceImpl implements ParentService {
     @Transactional
     public Parent update(Long id, ParentUpdateRequest request) {
         Parent parent = getById(id);
+        assertTcNoAvailable(request.tcNo(), id);
         parentMapper.updateFromRequest(parent, request);
         return parentRepository.save(parent);
+    }
+
+    /**
+     * Güvenlik denetimi D-6/D-7: tekillik ihlali veritabanı hatasına (değer içeren PG ayrıntısı) düşmeden
+     * kör indeksle önceden kontrol edilir; yanıt değeri içermez.
+     */
+    private void assertTcNoAvailable(String tcNo, Long selfId) {
+        if (tcNo == null || tcNo.isBlank()) {
+            return;
+        }
+        String hash = sensitiveDataCipher.blindIndex(tcNo);
+        boolean taken = selfId == null ? parentRepository.existsByTcNoHash(hash)
+                : parentRepository.existsByTcNoHashAndIdNot(hash, selfId);
+        if (taken) {
+            throw new ConflictException("Bu T.C. kimlik numarası başka bir veli kaydında kullanılıyor.");
+        }
     }
 }

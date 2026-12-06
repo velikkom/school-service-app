@@ -17,7 +17,11 @@ test("herkese açık giriş akışları", async ({ page }) => {
   await page.getByRole("button", { name: "Sıfırlama bağlantısı gönder" }).click();
   await expect(page.getByText("E-postanızı kontrol edin")).toBeVisible();
 
+  // Y-1: doğrulama sayfası şifre belirleme formudur; geçersiz token gönderimde reddedilir.
   await page.goto("/e-posta-dogrula?token=gecersiz-token");
+  await page.locator("#pw-password").fill("E2e-Gecersiz-Token-1");
+  await page.locator("#pw-passwordConfirm").fill("E2e-Gecersiz-Token-1");
+  await page.getByRole("button", { name: "Doğrula ve şifreyi kaydet" }).click();
   await expect(page.getByText("Doğrulama bağlantısı geçersiz")).toBeVisible();
 
   await page.goto("/sifre-sifirla");
@@ -26,7 +30,8 @@ test("herkese açık giriş akışları", async ({ page }) => {
   await page.goto("/kayit-talebi");
   await page.getByRole("button", { name: "Talep gönder" }).click();
   await expect(page.getByText("Ad zorunludur.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Şifre en az 8 karakter olmalıdır.")).toBeVisible();
+  // Y-1: kayıt talebinde şifre alanı yoktur (şifre e-posta doğrulamasında belirlenir).
+  await expect(page.locator("#pw-password")).toHaveCount(0);
 
   // Oturumsuz korumalı sayfa → giriş + dönüş adresi.
   await page.goto("/seferler");

@@ -13,6 +13,11 @@ public interface RegistrationVerificationTokenRepository extends JpaRepository<R
 
     Optional<RegistrationVerificationToken> findByTokenHash(String tokenHash);
 
+    /** Aynı talep için verilen pencerede üretilmiş token sayısı (yeniden gönderim sınırı). */
+    @Query("select count(t) from RegistrationVerificationToken t where t.registrationRequest.id = :registrationRequestId "
+            + "and t.createdAt > :since")
+    long countIssuedSince(@Param("registrationRequestId") Long registrationRequestId, @Param("since") Instant since);
+
     @Modifying
     @Query("update RegistrationVerificationToken t set t.usedAt = :now "
             + "where t.registrationRequest.id = :registrationRequestId and t.usedAt is null")
