@@ -60,7 +60,7 @@ class SecretAndStartupPolicyTest {
         MockEnvironment prod = env("prod");
         assertThatThrownBy(() -> new StartupConfigurationValidator(prod).validate()).hasMessageContaining("DB_PASSWORD");
 
-        prod.setProperty("spring.datasource.password", "Db-Unit-Test-Pass-91a7c2");
+        prod.setProperty("spring.datasource.password", "Db-Unit-Test-Pass-91a7c2"); // uydurma test değeri ggignore
         assertThatThrownBy(() -> new StartupConfigurationValidator(prod).validate())
                 .hasMessageContaining("INTERNAL_SERVICE_KEY");
 

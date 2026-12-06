@@ -14,7 +14,7 @@ class PasswordPolicyTest {
         String turkish = "ğüşıöçĞÜŞİ"; // 10 karakter, 20 bayt
         assertThat(turkish.codePointCount(0, turkish.length())).isEqualTo(10);
         assertThat(PasswordPolicy.isAcceptable(turkish)).isTrue();
-        assertThat(PasswordPolicy.violation("Kisa-Pass")).isPresent(); // 9 karakter
+        assertThat(PasswordPolicy.violation("Kisa-Pass")).isPresent(); // 9 karakter; uydurma test değeri ggignore
     }
 
     @Test
@@ -30,6 +30,6 @@ class PasswordPolicyTest {
     void repeatedAndCommonPasswordsAreRejected() {
         assertThat(PasswordPolicy.isAcceptable("aaaaaaaaaaaa")).isFalse();
         assertThat(PasswordPolicy.isAcceptable("1234567890")).isFalse();
-        assertThat(PasswordPolicy.isAcceptable("Str0ng-Test-Passw0rd!")).isTrue();
+        assertThat(PasswordPolicy.isAcceptable("Str0ng-Test-Passw0rd!")).isTrue(); // uydurma test değeri ggignore
     }
 }
