@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,11 +8,10 @@ import { InputText } from "primereact/inputtext";
 import { Button } from "primereact/button";
 import Field, { FormGrid } from "@/components/ui/Field";
 import Notice from "@/components/ui/Notice";
-import ScreenState from "@/components/feedback/ScreenState";
 import { applyServerFieldErrors } from "@/lib/http/applyServerErrors";
 import { errorMessage } from "@/lib/http/apiError";
 import { authService } from "../service/authService";
-import { forgotPasswordSchema, registerRequestSchema, resetPasswordSchema } from "../schemas/authSchemas";
+import { PASSWORD_HELP, forgotPasswordSchema, registerRequestSchema, resetPasswordSchema, verifyEmailSchema } from "../schemas/authSchemas";
 import PasswordField from "./PasswordField";
 import styles from "../style/auth.module.scss";
 
@@ -25,11 +24,10 @@ export function RegisterRequestForm() {
   const [serverError, setServerError] = useState(null);
   const {
     register,
-    control,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm({ resolver: zodResolver(registerRequestSchema), defaultValues: { firstName: "", lastName: "", email: "", password: "", passwordConfirm: "" } });
+  } = useForm({ resolver: zodResolver(registerRequestSchema), defaultValues: { firstName: "", lastName: "", email: "" } });
 
   const onSubmit = async (values) => {
     setServerError(null);
@@ -45,7 +43,7 @@ export function RegisterRequestForm() {
     return (
       <div className={styles.form}>
         <Notice tone="ok" title="Talebiniz alındı">
-          E-posta adresinize bir doğrulama bağlantısı gönderdik. Adresinizi doğruladıktan sonra talebiniz kurum yöneticisinin onayına düşer; onaylandığında giriş yapabilirsiniz.
+          Bu adres için bir talep oluşturulabiliyorsa e-posta adresinize bir doğrulama bağlantısı gönderdik. Bağlantıyı açıp şifrenizi orada belirleyin; ardından talebiniz kurum yöneticisinin onayına düşer.
         </Notice>
         <Link href="/login" className="p-button p-button-secondary" style={{ justifyContent: "center" }}>
           Girişe dön
@@ -68,8 +66,7 @@ export function RegisterRequestForm() {
       <Field label="E-posta" error={errors.email?.message} required>
         <InputText type="email" autoComplete="email" inputMode="email" {...register("email")} />
       </Field>
-      <PasswordField control={control} name="password" label="Şifre" error={errors.password?.message} help="En az 8 karakter." />
-      <PasswordField control={control} name="passwordConfirm" label="Şifre tekrarı" error={errors.passwordConfirm?.message} />
+      <p className="text-muted small mb-0">Şifrenizi, e-postanıza gelen doğrulama bağlantısını açtığınızda belirleyeceksiniz.</p>
       <Button type="submit" label="Talep gönder" icon="pi pi-send" loading={isSubmitting} disabled={isSubmitting} />
       <div className={styles.links}>
         <span>
@@ -180,38 +177,62 @@ export function ResetPasswordForm({ token }) {
           {serverError} <Link href="/sifremi-unuttum">Yeni bağlantı iste</Link>
         </Notice>
       )}
-      <PasswordField control={control} name="newPassword" label="Yeni şifre" error={errors.newPassword?.message} help="En az 8 karakter." />
+      <PasswordField control={control} name="newPassword" label="Yeni şifre" error={errors.newPassword?.message} help={PASSWORD_HELP} />
       <PasswordField control={control} name="confirm" label="Yeni şifre tekrarı" error={errors.confirm?.message} />
       <Button type="submit" label="Şifreyi güncelle" icon="pi pi-check" loading={isSubmitting} disabled={isSubmitting} />
     </form>
   );
 }
 
-/** E-posta doğrulama: sayfa açılınca token bir kez gönderilir. */
+/**
+ * E-posta doğrulama (güvenlik denetimi Y-1): token sayfa açılınca OTOMATİK gönderilmez; kullanıcı şifresini
+ * burada belirler ve token ile birlikte tek seferde gönderir. Token tek kullanımlıktır.
+ */
 export function VerifyEmailStatus({ token }) {
-  const [state, setState] = useState(token ? "loading" : "invalid");
-  const sentRef = useRef(false);
+  const [state, setState] = useState(token ? "form" : "invalid");
+  const [serverError, setServerError] = useState(null);
+  const {
+    control,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm({ resolver: zodResolver(verifyEmailSchema), defaultValues: { password: "", passwordConfirm: "" } });
 
-  useEffect(() => {
-    if (!token || sentRef.current) return;
-    sentRef.current = true;
-    authService
-      .verifyEmail({ token })
-      .then(() => setState("ok"))
-      .catch(() => setState("invalid"));
-  }, [token]);
+  const onSubmit = async (values) => {
+    setServerError(null);
+    try {
+      await authService.verifyEmail({ token, password: values.password, passwordConfirm: values.passwordConfirm });
+      setState("ok");
+    } catch (err) {
+      if ([401, 404, 410].includes(err?.status)) {
+        setState("invalid");
+      } else if (!applyServerFieldErrors(err, setError)) {
+        setServerError(msg(err, "Doğrulama tamamlanamadı."));
+      }
+    }
+  };
 
-  if (state === "loading") return <ScreenState kind="loading" rows={2} title="E-posta doğrulanıyor" bare />;
   if (state === "ok") {
     return (
       <div className={styles.form}>
         <Notice tone="ok" title="E-posta adresiniz doğrulandı">
-          Kayıt talebiniz kurum yöneticisinin onayına iletildi. Onaylandığında giriş yapabilirsiniz.
+          Şifreniz kaydedildi ve kayıt talebiniz kurum yöneticisinin onayına iletildi. Onaylandığında giriş yapabilirsiniz.
         </Notice>
         <Link href="/login" className="p-button p-button-secondary" style={{ justifyContent: "center" }}>
           Girişe dön
         </Link>
       </div>
+    );
+  }
+  if (state === "form") {
+    return (
+      <form className={styles.form} onSubmit={handleSubmit(onSubmit)} noValidate>
+        {serverError && <Notice tone="danger">{serverError}</Notice>}
+        <p className="mb-0">E-posta adresinizi doğrulamak için hesabınızın şifresini belirleyin.</p>
+        <PasswordField control={control} name="password" label="Şifre" error={errors.password?.message} help={PASSWORD_HELP} />
+        <PasswordField control={control} name="passwordConfirm" label="Şifre tekrarı" error={errors.passwordConfirm?.message} />
+        <Button type="submit" label="Doğrula ve şifreyi kaydet" icon="pi pi-check" loading={isSubmitting} disabled={isSubmitting} />
+      </form>
     );
   }
   return (

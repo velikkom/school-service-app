@@ -8,6 +8,7 @@ import com.okulservisi.backend.auth.dto.request.ResetPasswordRequest;
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
 import com.okulservisi.backend.auth.service.PasswordManagementService;
 import com.okulservisi.backend.auth.service.PasswordResetMailService;
+import com.okulservisi.backend.auth.service.RateLimitBucket;
 import com.okulservisi.backend.auth.service.RateLimiterService;
 import com.okulservisi.backend.auth.service.TokenRevocationService;
 import com.okulservisi.backend.auth.security.OpaqueTokenGenerator;
@@ -61,27 +62,38 @@ public class PasswordManagementServiceImpl implements PasswordManagementService 
     @Override
     public void forgotPassword(ForgotPasswordRequest request, String clientIp) {
         // docs/SECURITY.md: kullanıcı var/yok fark etmeksizin her zaman 202 — bu metot asla istisna fırlatmaz.
-        if (!rateLimiterService.tryConsume(clientIp, request.email())) {
+        if (!rateLimiterService.tryConsume(RateLimitBucket.FORGOT_PASSWORD_CLIENT, clientIp)
+                || !rateLimiterService.tryConsume(RateLimitBucket.FORGOT_PASSWORD_ACCOUNT_CLIENT, clientIp, request.email())) {
             throw new TooManyRequestsException("Çok fazla deneme yapıldı, lütfen daha sonra tekrar deneyin.");
         }
         userRepository.findByEmailIgnoreCase(request.email())
                 .filter(User::isActive)
-                .ifPresent(user -> {
-                    tokenRevocationService.invalidateAllUnusedPasswordResetTokensForUser(user.getId());
-                    String rawToken = opaqueTokenGenerator.generate();
-                    PasswordResetToken resetToken = new PasswordResetToken();
-                    resetToken.setUser(user);
-                    resetToken.setTokenHash(opaqueTokenGenerator.hash(rawToken));
-                    resetToken.setExpiresAt(Instant.now().plus(30, ChronoUnit.MINUTES));
-                    passwordResetTokenRepository.save(resetToken);
-                    passwordResetMailService.sendResetPasswordEmail(user.getEmail(), rawToken);
-                });
+                .ifPresent(user -> issueResetToken(user, 30, ChronoUnit.MINUTES));
+    }
+
+    @Transactional
+    @Override
+    public void sendPasswordSetupLink(User user) {
+        issueResetToken(user, 24, ChronoUnit.HOURS);
+    }
+
+    private void issueResetToken(User user, long amount, ChronoUnit unit) {
+        tokenRevocationService.invalidateAllUnusedPasswordResetTokensForUser(user.getId());
+        String rawToken = opaqueTokenGenerator.generate();
+        PasswordResetToken resetToken = new PasswordResetToken();
+        resetToken.setUser(user);
+        resetToken.setTokenHash(opaqueTokenGenerator.hash(rawToken));
+        resetToken.setExpiresAt(Instant.now().plus(amount, unit));
+        passwordResetTokenRepository.save(resetToken);
+        passwordResetMailService.sendResetPasswordEmail(user.getEmail(), rawToken);
     }
 
     @Transactional
     @Override
     public void resetPassword(ResetPasswordRequest request, String clientIp) {
-        if (!rateLimiterService.tryConsume(clientIp, "reset:" + request.token().hashCode())) {
+        // Token 384 bit rastgele olduğu için token başına sayaç anlamsızdır; tahmin denemeleri istemci
+        // bazında sınırlanır (güvenlik denetimi Y-2: eski String.hashCode anahtarı kaldırıldı).
+        if (!rateLimiterService.tryConsume(RateLimitBucket.RESET_PASSWORD_CLIENT, clientIp)) {
             throw new TooManyRequestsException("Çok fazla deneme yapıldı, lütfen daha sonra tekrar deneyin.");
         }
         String tokenHash = opaqueTokenGenerator.hash(request.token());

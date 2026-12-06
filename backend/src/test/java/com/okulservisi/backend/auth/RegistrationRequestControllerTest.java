@@ -37,7 +37,12 @@ import com.okulservisi.backend.user.entity.User;
 import com.okulservisi.backend.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -85,6 +90,9 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
 
     @Autowired
     private HostessRepository hostessRepository;
+
+    @Autowired
+    private com.okulservisi.backend.auth.repository.PasswordResetTokenRepository passwordResetTokenRepository;
 
     private HttpHeaders authHeaderFor(User user) {
         String token = jwtService.generateAccessToken(user.getId(), user.getEmail(), user.getRole());
@@ -134,7 +142,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
     void fullFlow_createVerifyApprove_newUserCanLoginWithChosenPassword() {
         String email = uniqueEmail();
         RegistrationRequestCreateRequest createRequest =
-                new RegistrationRequestCreateRequest("Ayşe", "Yılmaz", email, "Chosen-Pass123!", "Chosen-Pass123!");
+                new RegistrationRequestCreateRequest("Ayşe", "Yılmaz", email);
 
         ResponseEntity<Void> createResponse = restTemplate().postForEntity(
                 "/api/auth/register-requests", createRequest, Void.class);
@@ -147,7 +155,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
         // ayrıntılı doğrulanıyor - burada sadece ADMIN onayının önkoşulu sağlanıyor).
         String rawToken = createActiveVerificationToken(persisted, Instant.now().plus(24, ChronoUnit.HOURS));
         ResponseEntity<Void> verifyResponse = restTemplate().postForEntity(
-                "/api/auth/register-requests/verify-email", new VerifyEmailRequest(rawToken), Void.class);
+                "/api/auth/register-requests/verify-email", verifyBody(rawToken, "Chosen-Pass123!"), Void.class);
         assertThat(verifyResponse.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
 
         RegistrationRequest afterVerify = registrationRequestRepository.findById(persisted.getId()).orElseThrow();
@@ -339,7 +347,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
 
         String rawToken = createActiveVerificationToken(persisted, Instant.now().plus(24, ChronoUnit.HOURS));
         ResponseEntity<Void> verifyResponse = restTemplate().postForEntity(
-                "/api/auth/register-requests/verify-email", new VerifyEmailRequest(rawToken), Void.class);
+                "/api/auth/register-requests/verify-email", verifyBody(rawToken, VERIFY_PASSWORD), Void.class);
         assertThat(verifyResponse.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
 
         User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
@@ -372,7 +380,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
         String password = "Gercek-Pass123!";
 
         restTemplate().postForEntity("/api/auth/register-requests",
-                new RegistrationRequestCreateRequest("Onay", "Beklayan", email, password, password), Void.class);
+                new RegistrationRequestCreateRequest("Onay", "Beklayan", email), Void.class);
         RegistrationRequest persisted = findSingleByEmail(email);
 
         // Aşama 1: e-posta HENÜZ doğrulanmadan - login denenirse başarısız olmalı (app_user yok).
@@ -384,7 +392,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
         // olmalı; bu aşama tam olarak "onay öncesi erişim yok" iddiasının test edildiği noktadır.
         String rawToken = createActiveVerificationToken(persisted, Instant.now().plus(24, ChronoUnit.HOURS));
         restTemplate().postForEntity(
-                "/api/auth/register-requests/verify-email", new VerifyEmailRequest(rawToken), Void.class);
+                "/api/auth/register-requests/verify-email", verifyBody(rawToken, password), Void.class);
         RegistrationRequest afterVerify = registrationRequestRepository.findById(persisted.getId()).orElseThrow();
         assertThat(afterVerify.getStatus()).isEqualTo(RegistrationRequestStatus.EMAIL_VERIFIED);
 
@@ -417,7 +425,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
 
         ResponseEntity<Void> response = restTemplate().postForEntity(
                 "/api/auth/register-requests",
-                new RegistrationRequestCreateRequest("X", "Y", activeUser.getEmail(), "Whatever-Pass1!", "Whatever-Pass1!"),
+                new RegistrationRequestCreateRequest("X", "Y", activeUser.getEmail()),
                 Void.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
@@ -426,36 +434,185 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
         assertThat(matches).isEmpty();
     }
 
-    // ---- Tekrarlı talep aynı satırı sıfırlar, yeni satır açmaz ----
+    // ---- Güvenlik denetimi Y-1: tekrar gönderim mevcut talebi DEĞİŞTİRMEZ (ad/şifre üzerine yazılamaz);
+    // yalnızca e-posta sahibine yeni bir doğrulama bağlantısı gider. ----
     @Test
-    void createRequest_calledTwiceWithSameEmail_resetsSameRowInsteadOfCreatingNew() {
+    void createRequest_calledTwiceWithSameEmail_doesNotModifyExistingRequest() {
         String email = uniqueEmail();
 
         ResponseEntity<Void> first = restTemplate().postForEntity(
-                "/api/auth/register-requests",
-                new RegistrationRequestCreateRequest("Birinci", "Ad", email, "First-Pass123!", "First-Pass123!"),
-                Void.class);
+                "/api/auth/register-requests", new RegistrationRequestCreateRequest("Birinci", "Ad", email), Void.class);
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         RegistrationRequest afterFirst = findSingleByEmail(email);
-        Long rowId = afterFirst.getId();
+        assertThat(afterFirst.getPasswordHash()).as("şifre talepte değil, doğrulamada belirlenir").isNull();
 
         ResponseEntity<Void> second = restTemplate().postForEntity(
-                "/api/auth/register-requests",
-                new RegistrationRequestCreateRequest("Ikinci", "Ad", email, "Second-Pass456!", "Second-Pass456!"),
-                Void.class);
+                "/api/auth/register-requests", new RegistrationRequestCreateRequest("Saldirgan", "Ad", email), Void.class);
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
 
         RegistrationRequest afterSecond = findSingleByEmail(email);
-        assertThat(afterSecond.getId()).as("yeni satır AÇILMAMALI, aynı satır sıfırlanmalı").isEqualTo(rowId);
-        assertThat(afterSecond.getFirstName()).isEqualTo("Ikinci");
+        assertThat(afterSecond.getId()).isEqualTo(afterFirst.getId());
+        assertThat(afterSecond.getFirstName()).as("ikinci gönderim adı DEĞİŞTİRMEMELİ").isEqualTo("Birinci");
+        assertThat(afterSecond.getPasswordHash()).isNull();
         assertThat(afterSecond.getStatus()).isEqualTo(RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION);
+        assertThat(unusedTokenCount(afterFirst.getId())).as("e-posta sahibine yeni bağlantı gönderilir").isEqualTo(2);
+    }
 
-        // Eski doğrulama token'ı artık kullanılabilir olmamalı (invalidateAllUnusedForRequest).
-        List<RegistrationVerificationToken> tokens = registrationVerificationTokenRepository.findAll().stream()
-                .filter(t -> t.getRegistrationRequest().getId().equals(rowId))
-                .toList();
-        assertThat(tokens).isNotEmpty();
-        assertThat(tokens.stream().filter(t -> t.getUsedAt() == null)).hasSize(1);
+    @Test
+    void createRequest_whenEmailAlreadyVerified_changesNothing() {
+        String email = uniqueEmail();
+        RegistrationRequest verified = newEmailVerifiedRequest(email);
+        String originalHash = passwordEncoder.encode("Verified-Owner-Pass1!");
+        verified.setPasswordHash(originalHash);
+        registrationRequestRepository.save(verified);
+
+        ResponseEntity<Void> response = restTemplate().postForEntity(
+                "/api/auth/register-requests", new RegistrationRequestCreateRequest("Baska", "Biri", email), Void.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        RegistrationRequest reloaded = findSingleByEmail(email);
+        assertThat(reloaded.getStatus()).isEqualTo(RegistrationRequestStatus.EMAIL_VERIFIED);
+        assertThat(reloaded.getPasswordHash()).isEqualTo(originalHash);
+        assertThat(reloaded.getFirstName()).isEqualTo("Test");
+        assertThat(unusedTokenCount(reloaded.getId())).isZero();
+    }
+
+    @Test
+    void createRequest_resendIsCappedPerWindow() {
+        String email = uniqueEmail();
+        for (int i = 0; i < 5; i++) {
+            restTemplate().postForEntity("/api/auth/register-requests",
+                    new RegistrationRequestCreateRequest("Ad", "Soyad", email), Void.class);
+        }
+        RegistrationRequest persisted = findSingleByEmail(email);
+        assertThat(unusedTokenCount(persisted.getId())).as("15 dakikada en fazla 3 bağlantı").isEqualTo(3);
+    }
+
+    @Test
+    void createRequest_afterRejection_opensNewRequestAndKeepsHistory() {
+        String email = uniqueEmail();
+        RegistrationRequest rejected = newPendingRequest(email);
+        rejected.setStatus(RegistrationRequestStatus.REJECTED);
+        rejected.setRejectedAt(Instant.now());
+        registrationRequestRepository.save(rejected);
+
+        ResponseEntity<Void> response = restTemplate().postForEntity(
+                "/api/auth/register-requests", new RegistrationRequestCreateRequest("Yeniden", "Basvuru", email), Void.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(registrationRequestRepository.findById(rejected.getId()).orElseThrow().getStatus())
+                .isEqualTo(RegistrationRequestStatus.REJECTED);
+        List<RegistrationRequest> open = registrationRequestRepository.findByEmailIgnoreCaseAndStatusIn(
+                email, List.of(RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION));
+        assertThat(open).hasSize(1);
+        assertThat(open.get(0).getId()).isNotEqualTo(rejected.getId());
+        assertThat(open.get(0).getFirstName()).isEqualTo("Yeniden");
+    }
+
+    @Test
+    void createRequest_concurrentSubmissionsForSameEmail_openExactlyOneRequest() throws Exception {
+        String email = uniqueEmail();
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Future<ResponseEntity<Void>>> futures = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                futures.add(pool.submit(() -> restTemplate().postForEntity("/api/auth/register-requests",
+                        new RegistrationRequestCreateRequest("Paralel", "Talep", email), Void.class)));
+            }
+            for (Future<ResponseEntity<Void>> f : futures) {
+                assertThat(f.get(30, TimeUnit.SECONDS).getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(registrationRequestRepository.findByEmailIgnoreCaseAndStatusIn(email,
+                List.of(RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION, RegistrationRequestStatus.EMAIL_VERIFIED)))
+                .hasSize(1);
+    }
+
+    @Test
+    void verifyEmail_setsChosenPasswordAndInvalidatesOtherLinks() {
+        RegistrationRequest registrationRequest = newPendingRequest(uniqueEmail());
+        String firstLink = createActiveVerificationToken(registrationRequest, Instant.now().plus(24, ChronoUnit.HOURS));
+        String secondLink = createActiveVerificationToken(registrationRequest, Instant.now().plus(24, ChronoUnit.HOURS));
+
+        ResponseEntity<Void> response = restTemplate().postForEntity(
+                "/api/auth/register-requests/verify-email", verifyBody(secondLink, "Owner-Chosen-Pass1!"), Void.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        RegistrationRequest reloaded = registrationRequestRepository.findById(registrationRequest.getId()).orElseThrow();
+        assertThat(passwordEncoder.matches("Owner-Chosen-Pass1!", reloaded.getPasswordHash())).isTrue();
+        ResponseEntity<ApiError> reuse = restTemplate().postForEntity(
+                "/api/auth/register-requests/verify-email", verifyBody(firstLink, "Other-Pass-12345!"), ApiError.class);
+        assertThat(reuse.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(passwordEncoder.matches("Owner-Chosen-Pass1!",
+                registrationRequestRepository.findById(registrationRequest.getId()).orElseThrow().getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void verifyEmail_withMismatchedOrWeakPassword_returns400AndKeepsTokenUsable() {
+        RegistrationRequest registrationRequest = newPendingRequest(uniqueEmail());
+        String rawToken = createActiveVerificationToken(registrationRequest, Instant.now().plus(24, ChronoUnit.HOURS));
+
+        ResponseEntity<ApiError> mismatch = restTemplate().postForEntity("/api/auth/register-requests/verify-email",
+                new VerifyEmailRequest(rawToken, "Owner-Chosen-Pass1!", "Owner-Chosen-Pass2!"), ApiError.class);
+        ResponseEntity<ApiError> weak = restTemplate().postForEntity("/api/auth/register-requests/verify-email",
+                verifyBody(rawToken, "kisa"), ApiError.class);
+
+        assertThat(mismatch.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(weak.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        RegistrationRequest reloaded = registrationRequestRepository.findById(registrationRequest.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION);
+        assertThat(reloaded.getPasswordHash()).isNull();
+        assertThat(unusedTokenCount(registrationRequest.getId())).as("reddedilen istek token'ı tüketmemeli").isEqualTo(1);
+    }
+
+    @Test
+    void verifyEmail_concurrentUseOfSameToken_onlyOneSucceeds() throws Exception {
+        RegistrationRequest registrationRequest = newPendingRequest(uniqueEmail());
+        String rawToken = createActiveVerificationToken(registrationRequest, Instant.now().plus(24, ChronoUnit.HOURS));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        List<String> passwords = List.of("Parallel-Pass-One1!", "Parallel-Pass-Two2!");
+        List<HttpStatus> statuses = new ArrayList<>();
+        try {
+            List<Future<ResponseEntity<String>>> futures = new ArrayList<>();
+            for (String pw : passwords) {
+                futures.add(pool.submit(() -> restTemplate().postForEntity(
+                        "/api/auth/register-requests/verify-email", verifyBody(rawToken, pw), String.class)));
+            }
+            for (Future<ResponseEntity<String>> f : futures) {
+                statuses.add(HttpStatus.valueOf(f.get(30, TimeUnit.SECONDS).getStatusCode().value()));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(statuses).containsExactlyInAnyOrder(HttpStatus.NO_CONTENT, HttpStatus.UNAUTHORIZED);
+        String winner = passwords.get(statuses.indexOf(HttpStatus.NO_CONTENT));
+        RegistrationRequest reloaded = registrationRequestRepository.findById(registrationRequest.getId()).orElseThrow();
+        assertThat(passwordEncoder.matches(winner, reloaded.getPasswordHash())).isTrue();
+    }
+
+    // ---- V15 geçişi: şifresi olmadan doğrulanmış (eski) talep onaylanınca kullanıcıya şifre belirleme
+    // bağlantısı gider; talepteki eski/bilinmeyen bir şifreyle giriş yapılamaz. ----
+    @Test
+    void approve_legacyVerifiedRequestWithoutPassword_sendsPasswordSetupLink() {
+        String email = uniqueEmail();
+        RegistrationRequest legacy = newEmailVerifiedRequest(email);
+        assertThat(legacy.getPasswordHash()).isNull();
+        User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
+
+        ResponseEntity<RegistrationRequestApproveResponse> response = restTemplate().exchange(
+                "/api/registration-requests/" + legacy.getId() + "/approve", HttpMethod.POST,
+                new HttpEntity<>(new RegistrationRequestApproveRequest(Role.PARENT, null, null), authHeaderFor(admin)),
+                RegistrationRequestApproveResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        User created = userRepository.findByEmailIgnoreCase(email).orElseThrow();
+        assertThat(passwordResetTokenRepository.findAll().stream()
+                .filter(t -> t.getUser().getId().equals(created.getId()) && t.getUsedAt() == null)).hasSize(1);
+        ResponseEntity<ApiError> login = restTemplate().postForEntity(
+                "/api/auth/login", new LoginRequest(email, TestUsers.DEFAULT_RAW_PASSWORD, null), ApiError.class);
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     // ---- verify-email: başarı/expired/already-used ----
@@ -465,7 +622,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
         String rawToken = createActiveVerificationToken(registrationRequest, Instant.now().plus(24, ChronoUnit.HOURS));
 
         ResponseEntity<Void> response = restTemplate().postForEntity(
-                "/api/auth/register-requests/verify-email", new VerifyEmailRequest(rawToken), Void.class);
+                "/api/auth/register-requests/verify-email", verifyBody(rawToken, VERIFY_PASSWORD), Void.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         RegistrationRequest reloaded = registrationRequestRepository.findById(registrationRequest.getId()).orElseThrow();
@@ -478,7 +635,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
         String rawToken = createActiveVerificationToken(registrationRequest, Instant.now().minus(1, ChronoUnit.MINUTES));
 
         ResponseEntity<ApiError> response = restTemplate().postForEntity(
-                "/api/auth/register-requests/verify-email", new VerifyEmailRequest(rawToken), ApiError.class);
+                "/api/auth/register-requests/verify-email", verifyBody(rawToken, VERIFY_PASSWORD), ApiError.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         RegistrationRequest reloaded = registrationRequestRepository.findById(registrationRequest.getId()).orElseThrow();
@@ -491,11 +648,11 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
         String rawToken = createActiveVerificationToken(registrationRequest, Instant.now().plus(24, ChronoUnit.HOURS));
 
         ResponseEntity<Void> first = restTemplate().postForEntity(
-                "/api/auth/register-requests/verify-email", new VerifyEmailRequest(rawToken), Void.class);
+                "/api/auth/register-requests/verify-email", verifyBody(rawToken, VERIFY_PASSWORD), Void.class);
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
 
         ResponseEntity<ApiError> second = restTemplate().postForEntity(
-                "/api/auth/register-requests/verify-email", new VerifyEmailRequest(rawToken), ApiError.class);
+                "/api/auth/register-requests/verify-email", verifyBody(rawToken, VERIFY_PASSWORD), ApiError.class);
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
@@ -551,7 +708,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
 
         // Reddedilmeden ÖNCE gönderilmiş eski e-postadaki link hâlâ "kullanıcının elinde" olabilir.
         ResponseEntity<ApiError> verifyResponse = restTemplate().postForEntity(
-                "/api/auth/register-requests/verify-email", new VerifyEmailRequest(rawToken), ApiError.class);
+                "/api/auth/register-requests/verify-email", verifyBody(rawToken, VERIFY_PASSWORD), ApiError.class);
         assertThat(verifyResponse.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 
         RegistrationRequest reloaded = registrationRequestRepository.findById(registrationRequest.getId()).orElseThrow();
@@ -595,7 +752,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
     void createRequest_exceedingAttemptLimit_returns429() {
         String email = uniqueEmail();
         RegistrationRequestCreateRequest request =
-                new RegistrationRequestCreateRequest("Ad", "Soyad", email, "Rate-Limit-Pass1!", "Rate-Limit-Pass1!");
+                new RegistrationRequestCreateRequest("Ad", "Soyad", email);
 
         for (int i = 0; i < 5; i++) {
             ResponseEntity<Void> attempt = restTemplate().postForEntity("/api/auth/register-requests", request, Void.class);
@@ -605,6 +762,18 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
         ResponseEntity<ApiError> sixthAttempt = restTemplate().postForEntity(
                 "/api/auth/register-requests", request, ApiError.class);
         assertThat(sixthAttempt.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    private static final String VERIFY_PASSWORD = "Verified-Pass123!";
+
+    private static VerifyEmailRequest verifyBody(String rawToken, String password) {
+        return new VerifyEmailRequest(rawToken, password, password);
+    }
+
+    private long unusedTokenCount(Long requestId) {
+        return registrationVerificationTokenRepository.findAll().stream()
+                .filter(t -> t.getRegistrationRequest().getId().equals(requestId) && t.getUsedAt() == null)
+                .count();
     }
 
     private RegistrationRequest newEmailVerifiedRequest(String email) {
@@ -619,7 +788,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
         registrationRequest.setFirstName("Test");
         registrationRequest.setLastName("Kullanıcı");
         registrationRequest.setEmail(email);
-        registrationRequest.setPasswordHash(passwordEncoder.encode(TestUsers.DEFAULT_RAW_PASSWORD));
+        registrationRequest.setPasswordHash(null); // Y-1: şifre yalnızca doğrulamada belirlenir
         registrationRequest.setStatus(RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION);
         return registrationRequestRepository.save(registrationRequest);
     }

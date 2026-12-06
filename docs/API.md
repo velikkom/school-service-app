@@ -75,13 +75,13 @@ Response zarfı:
 | POST | `/change-password` | `currentPassword`, `newPassword` — başarılı olursa diğer tüm oturumlar iptal edilir | authenticated |
 | POST | `/forgot-password` | `{ "email": "..." }` — kullanıcı var/yok fark etmeksizin **her zaman** `202 Accepted` | public |
 | POST | `/reset-password` | `{ "token": "...", "newPassword": "..." }` — token tek kullanımlık, süreli | public |
-| POST | `/register-requests` | `{ firstName, lastName, email, password, passwordConfirm }` — kayıt TALEBİ açar, doğrudan kullanıcı OLUŞTURMAZ; her zaman `202 Accepted` | public |
-| POST | `/register-requests/verify-email` | `{ "token": "..." }` — e-posta doğrulama, token tek kullanımlık/süreli (24 saat) | public |
+| POST | `/register-requests` | `{ firstName, lastName, email }` — kayıt TALEBİ açar (şifre yok, 2026-12 Y-1); açık talep değiştirilmez; doğrudan kullanıcı OLUŞTURMAZ; her zaman `202 Accepted` | public |
+| POST | `/register-requests/verify-email` | `{ "token", "password", "passwordConfirm" }` — e-posta doğrulanır ve şifre BURADA belirlenir; token tek kullanımlık/süreli (24 saat); geçersiz token `401`, şifre hatası `400` (token tüketilmez) | public |
 | GET | `/social/providers` | Hangi sosyal sağlayıcıların (`GOOGLE`/`FACEBOOK`/`X`) gerçekten yapılandırılmış (env'de client id/secret var) olduğunu döner | public (BFF) |
 | GET | `/social/{provider}/start` | OAuth2+PKCE akışını başlatır, sağlayıcıya yönlendirir | public (BFF) |
 | GET | `/social/{provider}/callback` | Sağlayıcıdan dönüşü işler → login VEYA yeni kayıt talebi VEYA "mevcut hesaba bağlan" sonucu | public (BFF) |
 | POST | `/social-login` | BFF→backend (server-to-server): doğrulanmış sosyal kimlik bilgisiyle login/kayıt-talebi/bağlama kararı. `X-Internal-Service-Key` header'ı ZORUNLU (yoksa/yanlışsa `401` — bkz. SECURITY.md) | internal (bkz. SECURITY.md) |
-| POST | `/social-link` | Oturum açmış kullanıcının kendi hesabına yeni bir sosyal kimlik bağlaması | authenticated |
+| POST | `/social-link` | `{ "linkTicket": "..." }` — doğrulanmış OAuth akışının `NEEDS_LINKING` yanıtında verdiği, oturumdaki kullanıcıya bağlı, 10 dk geçerli, tek kullanımlık bilet ile bağlama (2026-12 O-3); geçersiz bilet `400 INVALID_LINK_TICKET` | authenticated |
 
 `POST /login` request: `{ "email": "a@b.com", "password": "...", "rememberMe": false }` (`rememberMe` opsiyonel, varsayılan `false`)
 `POST /login` response: `{ "accessToken": "...", "refreshToken": "...", "refreshTokenExpiresAt": "2026-...Z", "user": { "id", "fullName", "email", "role" } }`
@@ -90,10 +90,11 @@ kurar, token'ları JSON body olarak tarayıcıya **asla** iletmez. `refreshToken
 `rememberMe=true` iken çerez `Max-Age`'ini hesaplamak için kullandığı TEK doğruluk kaynağıdır — ayrı
 bir sabit DEĞİL. Detay: docs/SECURITY.md "Beni hatırla".)
 
-`POST /refresh` request: `{ "refreshToken": "..." }` → response: `{ "accessToken": "..." }` (refresh
-token ROTASYONU YAPILMAZ — mevcut, değişmeyen davranış; bu sayede login'de set edilen çerez
-kalıcılığı/remember-me tercihi refresh sonrasında da korunur.)
-`POST /logout` request: `{ "refreshToken": "..." }` → response: `204 No Content` (ilgili refresh token DB'de iptal edilir)
+`POST /refresh` request: `{ "refreshToken": "..." }` → response: `{ "accessToken", "refreshToken", "refreshTokenExpiresAt", "rememberMe" }`
+(2026-12 D-5: refresh token her kullanımda DÖNER; mutlak süre ve remember-me tercihi korunur. Aynı token
+30 sn içinde tekrar gelirse `refreshToken: null` ile yalnızca yeni access token döner — paralel sekmeler
+için; daha sonra tekrar gelirse oturum ailesi iptal edilir ve `401` döner.)
+`POST /logout` request: `{ "refreshToken": "..." }` → response: `204 No Content` (o oturumun tüm refresh token'ları ve access token'ları geçersiz olur)
 
 Login/forgot-password/reset-password/register-requests(+verify-email) endpoint'leri **rate limit**'e
 tabidir (bkz. SECURITY.md). `register-requests` ve `verify-email` detaylı davranışı (tekrarlı talep
@@ -269,6 +270,7 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
 - `GET /api/payments/{id}` — nesne bazlı kontrol
 - `POST /api/payments` `{ studentId, amount, method, note? }` — kalan borçtan fazla ödeme `409`. Aynı
   idempotency key (header: `Idempotency-Key`) ile tekrar istek aynı ödemeyi döner, ikinci kayıt oluşturmaz.
+  Aynı anahtar farklı öğrenci/tutar/yöntemle kullanılırsa `409 IDEMPOTENCY_KEY_REUSED` (mevcut ödeme döndürülmez; 2026-12 S-2).
 - `POST /api/payments/{id}/cancel` — iptal, geçmiş silinmez, bakiye yeniden hesaplanır.
 - `GET /api/students/{id}/statement` — borç/ödeme/bakiye kronolojik ekstre.
 
@@ -507,6 +509,7 @@ canWithdrawAbsenceNotice, latestIncident: { type, delayMinutes, note, createdAt 
 | 2026-10-16 | `GET /api/parent-student-links?studentId=&parentId=` eklendi | Frontend Agent Faz E'de veli-öğrenci bağlantılarını listeleyecek bir endpoint olmadığını buldu (sadece create/revoke tanımlıydı), oturum-içi geçici liste ile idare etmişti — koordinatör eksikliği giderdi, Backend Agent bir sonraki turda uygulayacak |
 | 2026-10-21 | `GET /api/trips/{id}/roster` eklendi | Faz F'den kalma bilinen kapsam boşluğu: DRIVER/HOSTESS bir seferin tam yolcu listesini göremiyordu (manuel öğrenci ID girişine düşüyordu). Koordinatör onayıyla (kullanıcı talebi) eklendi — RBAC_MATRIX.md da güncellendi |
 | 2026-10-20 | §11/§13'e zaten KODDA var olan ama dokümante edilmemiş `GET /api/contracts`, `GET /api/contracts/{id}`, `PATCH /api/contracts/{id}`, `POST /api/contracts/{id}/cancel`, `GET /api/payments`, `GET /api/payments/{id}` eklendi; §14-17'ye gerçek DTO alan adlarıyla response örnekleri eklendi | Faz I docs↔kod tutarlılık taraması: davranış değişmedi (bu endpoint'ler zaten test edilmiş, çalışır haldeydi), sadece dokümantasyon gerçeğe uyduruldu. Response örnekleri, Faz H'de yaşanan alan-adı-varsayımı hatasının (completedTrips/paymentCount/totalOutstanding vb. YANLIŞ varsayılmıştı) tekrarını önlemek için eklendi |
+| 2026-12-01 | §1 `register-requests` şifresiz, `verify-email` şifre alır; `social-link` bilet alır; `refresh` token döndürür; ödeme idempotency anahtarı yeniden kullanımı `409`; öz-kayıtta T.C. çakışması ayırt edilmez, sözleşme onayı `409 STUDENT_TC_CONFLICT`; PATCH/PUT gövdeleri doğrulanır | Güvenlik denetimi düzeltmeleri (bkz. docs/SECURITY_REMEDIATION_REPORT.md) |
 | 2026-10-23 | `/login`e `rememberMe` request alanı + `refreshTokenExpiresAt` response alanı eklendi; `register-requests`/`verify-email`/`social-login`/`social-link`/`social/**` (§1) ve yeni §18 `/api/registration-requests` (ADMIN onay akışı) eklendi | Kullanıcı talebi: profesyonel login/register deneyimi — "beni hatırla" + kayıt talebi/ADMIN onayı + sosyal giriş mimarisi. RBAC_MATRIX.md kural 1 SINIRLI güncellendi (bkz. docs/KNOWN_LIMITATIONS.md Karar Günlüğü) |
 | 2026-10-24 | `/social-login`e zorunlu `X-Internal-Service-Key` header'ı eklendi (yoksa/yanlışsa `401`) | Güvenlik taraması: bu uç nokta `permitAll` olduğu için "BFF dışından çağrılamaz" varsayımı KOD TARAFINDAN ZORLANMIYORDU — herkes doğrudan çağırıp `emailVerified=true` göndererek e-posta doğrulamasını atlayabilir veya zaten bağlı bir kimliğin provider+providerUserId çiftini tahmin ederek o kullanıcı olarak giriş yapabilirdi. Davranış sözleşmesi (response şekilleri) DEĞİŞMEDİ, sadece BFF-dışı çağıranlar artık 401 alır |
 | 2026-10-25 | §11'e `contract.status=PENDING_APPROVAL` + `POST /api/contracts/{id}/approve`/`/reject` eklendi; §17'ye `defaultMonthlyFee` eklendi; yeni §19 `POST /api/parents/me/student-enrollments` eklendi | Kullanıcı talebi: yeni onaylanan bir PARENT'ın dashboard'a girmeden önce ZORUNLU olarak ilk öğrencisini kendi kaydetmesi (Yerlem benzeri sihirbaz, okul-seçim adımı HARİÇ — tek firma). Hibrit model: ayrı "talep" tablosu yok, gerçek `student`/`contract` anında oluşur ama `PENDING_APPROVAL` durumuyla ADMIN onayı bekler |

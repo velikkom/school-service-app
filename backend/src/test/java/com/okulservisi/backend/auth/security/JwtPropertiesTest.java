@@ -1,70 +1,91 @@
 package com.okulservisi.backend.auth.security;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.security.SecureRandom;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 
 /**
- * docs/SECURITY.md: "JWT secret... yoksa veya 32 byte'tan kısaysa başlamayı reddeder (fail-fast)".
- * docs/TEST_PLAN.md eşleştirmesi: T-20.
+ * docs/SECURITY.md "Sırlar ve başlangıç kontrolleri": JWT_SECRET yoksa, örnek değerse, Base64 değilse,
+ * çözüldüğünde 32 bayttan kısaysa veya düşük entropiliyse uygulama başlamayı reddeder (fail-fast).
+ * docs/TEST_PLAN.md eşleştirmesi: T-20. Güvenlik denetimi: K-1.
  *
- * <p>Bu bir birim testidir (Spring context/Testcontainers gerektirmez) - {@code JwtProperties}
- * sınıfının {@code @PostConstruct validate()} mantığını doğrudan çağırarak doğrular. Gerçek
- * uygulama context'inin eksik/kısa secret ile başlamayı reddettiğini uçtan uca doğrulamak için
- * ayrıca bkz. not aşağıda (ApplicationContext tabanlı tam doğrulama bu turda eklenmedi - bu birim
- * testi production kuralıyla aynı kod yolunu (validate()) tetiklediği için yeterli kabul edildi).
+ * <p>Birim testi; uygulama bağlamının aynı kuralla açılmadığı ayrıca
+ * {@code com.okulservisi.backend.security.StartupSecretsContextTest} ile doğrulanır.
  */
 class JwtPropertiesTest {
 
+    private static String randomBase64(int bytes) {
+        byte[] b = new byte[bytes];
+        new SecureRandom().nextBytes(b);
+        return Base64.getEncoder().encodeToString(b);
+    }
+
+    private static JwtProperties withSecret(String secret) {
+        JwtProperties properties = new JwtProperties();
+        properties.setSecret(secret);
+        return properties;
+    }
+
     @Test
     void validate_whenSecretIsNull_throwsFailFast() {
-        JwtProperties properties = new JwtProperties();
-        properties.setSecret(null);
-
-        assertThatThrownBy(properties::validate)
+        assertThatThrownBy(withSecret(null)::validate)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("JWT_SECRET");
     }
 
     @Test
     void validate_whenSecretIsBlank_throwsFailFast() {
-        JwtProperties properties = new JwtProperties();
-        properties.setSecret("   ");
-
-        assertThatThrownBy(properties::validate)
+        assertThatThrownBy(withSecret("   ")::validate)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("JWT_SECRET");
     }
 
     @Test
-    void validate_whenSecretShorterThan32Bytes_throwsFailFast() {
-        JwtProperties properties = new JwtProperties();
-        // 16 byte ham UTF-8 (base64 olarak decode edilemeyecek şekilde kasıtlı - "!" base64 değil).
-        properties.setSecret("too-short-secret!");
-
-        assertThatThrownBy(properties::validate)
+    void validate_whenSecretIsEnvExamplePlaceholder_throwsFailFast() {
+        // .env.example'daki örnek değer: Base64 olarak çözülemez ama UTF-8 olarak 51 bayttır. Önceki
+        // sürüm bunu kabul ediyordu (K-1).
+        assertThatThrownBy(withSecret("REPLACE_WITH_RANDOM_BASE64_SECRET_AT_LEAST_32_BYTES")::validate)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("32 byte");
+                .hasMessageContaining("örnek/yer tutucu");
+    }
+
+    @Test
+    void validate_whenSecretIsLongPlainText_notBase64_throwsFailFast() {
+        assertThatThrownBy(withSecret("this is a long plain text secret that is not base64!")::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Base64");
     }
 
     @Test
     void validate_whenBase64Secret_decodesToFewerThan32Bytes_throwsFailFast() {
-        JwtProperties properties = new JwtProperties();
-        // Geçerli base64 ama decode edilince 16 byte -> reddedilmeli.
-        properties.setSecret(Base64.getEncoder().encodeToString(new byte[16]));
-
-        assertThatThrownBy(properties::validate)
+        assertThatThrownBy(withSecret(randomBase64(16))::validate)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("32 byte");
+                .hasMessageContaining("32 bayt");
     }
 
     @Test
-    void validate_whenSecretIsAtLeast32Bytes_doesNotThrow() {
-        JwtProperties properties = new JwtProperties();
-        properties.setSecret(Base64.getEncoder().encodeToString(new byte[32]));
+    void validate_whenBase64Secret_isLowEntropy_throwsFailFast() {
+        assertThatThrownBy(withSecret(Base64.getEncoder().encodeToString(new byte[48]))::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("entropi");
+    }
+
+    @Test
+    void validate_whenSecretIsRandom32Bytes_doesNotThrow_andExposesDecodedKey() {
+        String secret = randomBase64(32);
+        JwtProperties properties = withSecret(secret);
 
         assertThatCode(properties::validate).doesNotThrowAnyException();
+        assertThat(properties.resolveKeyBytes()).isEqualTo(Base64.getDecoder().decode(secret));
+    }
+
+    @Test
+    void validate_errorMessage_neverContainsTheSecretValue() {
+        String secret = randomBase64(16);
+        assertThatThrownBy(withSecret(secret)::validate).hasMessageNotContaining(secret);
     }
 }

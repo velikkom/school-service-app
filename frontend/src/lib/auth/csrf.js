@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { BFF_COOKIE_SECRET } from "@/lib/auth/env";
+import { getBffCookieSecret } from "@/lib/auth/env";
 
 const CSRF_HEADER_NAME = "x-csrf-token";
 
@@ -17,7 +17,7 @@ export function generateCsrfToken() {
 }
 
 function sign(raw) {
-  return crypto.createHmac("sha256", BFF_COOKIE_SECRET).update(raw).digest("hex");
+  return crypto.createHmac("sha256", getBffCookieSecret()).update(raw).digest("hex");
 }
 
 function isValidToken(token) {

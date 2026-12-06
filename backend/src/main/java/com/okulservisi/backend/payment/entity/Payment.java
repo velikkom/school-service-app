@@ -61,4 +61,9 @@ public class Payment extends BaseAuditable {
 
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
+
+    /** Güvenlik denetimi D-8: iptali yapan kullanıcı (V18 öncesi iptallerde null). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cancelled_by_user_id")
+    private User cancelledBy;
 }

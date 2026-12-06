@@ -21,7 +21,7 @@ import { hostessesService } from "@/features/hostesses/service/hostessesService"
 import { parentsService } from "@/features/parents/service/parentsService";
 import { studentsService } from "@/features/students/service/studentsService";
 import { authService } from "../service/authService";
-import { changePasswordSchema } from "../schemas/authSchemas";
+import { changePasswordSchema, PASSWORD_HELP } from "../schemas/authSchemas";
 import PasswordField from "./PasswordField";
 import styles from "../style/profile.module.scss";
 
@@ -79,7 +79,7 @@ function ChangePasswordCard() {
       <form className="stack-lg" onSubmit={handleSubmit(onSubmit)} noValidate>
         {errors.root && <Notice tone="danger">{errors.root.message}</Notice>}
         <PasswordField control={control} name="currentPassword" label="Mevcut şifre" autoComplete="current-password" error={errors.currentPassword?.message} />
-        <PasswordField control={control} name="newPassword" label="Yeni şifre" error={errors.newPassword?.message} help="En az 8 karakter." />
+        <PasswordField control={control} name="newPassword" label="Yeni şifre" error={errors.newPassword?.message} help={PASSWORD_HELP} />
         <PasswordField control={control} name="confirm" label="Yeni şifre tekrarı" error={errors.confirm?.message} />
         <div>
           <Button type="submit" label="Şifreyi değiştir" icon="pi pi-lock" loading={isSubmitting} disabled={isSubmitting} />

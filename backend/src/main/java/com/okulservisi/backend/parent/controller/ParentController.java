@@ -71,7 +71,7 @@ public class ParentController {
 
     @PatchMapping(ParentApiPaths.BY_ID)
     @AdminOnly
-    public ResponseEntity<ParentResponse> update(@PathVariable Long id, @RequestBody ParentUpdateRequest request) {
+    public ResponseEntity<ParentResponse> update(@PathVariable Long id, @Valid @RequestBody ParentUpdateRequest request) {
         return ResponseEntity.ok(parentMapper.toResponse(parentService.update(id, request)));
     }
 }

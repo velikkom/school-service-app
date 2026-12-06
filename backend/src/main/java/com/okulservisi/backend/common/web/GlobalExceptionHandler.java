@@ -1,6 +1,7 @@
 package com.okulservisi.backend.common.web;
 
 import com.okulservisi.backend.common.exception.ApiException;
+import com.okulservisi.backend.common.logging.LogMasking;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +27,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApiException(ApiException ex, HttpServletRequest request) {
-        log.warn("İş kuralı hatası [{}] {}: {}", ex.getStatus(), request.getRequestURI(), ex.getMessage());
+        log.warn("İş kuralı hatası [{}] {}: {}", ex.getStatus(), request.getRequestURI(), LogMasking.sanitize(ex.getMessage()));
         ApiError body = ApiError.of(ex.getStatus().value(), ex.getErrorCode(), ex.getMessage(), request.getRequestURI());
         return ResponseEntity.status(ex.getStatus()).body(body);
     }
@@ -74,7 +75,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
-        log.warn("Veri bütünlüğü ihlali {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+        // Kişisel veri (T.C. no, e-posta) içerebilen PostgreSQL ayrıntı mesajı LOGLANMAZ; yalnızca
+        // kısıt adı ve SQLSTATE yazılır (bkz. docs/SECURITY.md "Loglama", güvenlik denetimi D-6).
+        log.warn("Veri bütünlüğü ihlali {}: kısıt={}, sqlState={}", request.getRequestURI(),
+                constraintName(ex), sqlState(ex));
         ApiError body = ApiError.of(HttpStatus.CONFLICT.value(), "DATA_INTEGRITY_VIOLATION",
                 "İşlem veri bütünlüğü kuralını ihlal ediyor.", request.getRequestURI());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
@@ -91,7 +95,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(ConcurrencyFailureException.class)
     public ResponseEntity<ApiError> handleConcurrencyFailure(ConcurrencyFailureException ex, HttpServletRequest request) {
-        log.warn("Eşzamanlılık çakışması {}: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Eşzamanlılık çakışması {}: sqlState={}", request.getRequestURI(), sqlState(ex));
         ApiError body = ApiError.of(HttpStatus.CONFLICT.value(), "CONCURRENT_CONFLICT",
                 "Bu işlem şu anda başka bir istekle çakıştı, lütfen tekrar deneyin.", request.getRequestURI());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
@@ -99,9 +103,40 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleGeneric(Exception ex, HttpServletRequest request) {
-        log.error("Beklenmeyen hata {}", request.getRequestURI(), ex);
+        // Yığın izi korunur ama istisna mesajları kişisel veriden arındırılır (bkz. LogMasking).
+        log.error("Beklenmeyen hata {}: {} {}", request.getRequestURI(), ex.getClass().getName(),
+                LogMasking.sanitize(ex.getMessage()));
+        if (log.isDebugEnabled()) {
+            log.debug("Beklenmeyen hata yığın izi ({}):", request.getRequestURI(), new SanitizedThrowable(ex));
+        }
         ApiError body = ApiError.of(HttpStatus.INTERNAL_SERVER_ERROR.value(), "INTERNAL_ERROR",
                 "Beklenmeyen bir hata oluştu.", request.getRequestURI());
         return ResponseEntity.internalServerError().body(body);
+    }
+
+    private static String constraintName(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof org.hibernate.exception.ConstraintViolationException cve && cve.getConstraintName() != null) {
+                return cve.getConstraintName();
+            }
+        }
+        return "bilinmiyor";
+    }
+
+    private static String sqlState(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof java.sql.SQLException sql && sql.getSQLState() != null) {
+                return sql.getSQLState();
+            }
+        }
+        return "-";
+    }
+
+    /** Yığın izini koruyup mesajı arındıran sarmalayıcı (yalnızca DEBUG log için). */
+    private static final class SanitizedThrowable extends RuntimeException {
+        SanitizedThrowable(Throwable original) {
+            super(original.getClass().getName() + ": " + LogMasking.sanitize(original.getMessage()), null, false, true);
+            setStackTrace(original.getStackTrace());
+        }
     }
 }

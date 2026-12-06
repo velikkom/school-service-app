@@ -110,8 +110,10 @@ public class AttendanceCorrectionServiceImpl implements AttendanceCorrectionServ
             default -> throw NotFoundException.of("Sefer", tripId);
         }
         Trip trip = tripRepository.findById(tripId).orElseThrow(() -> NotFoundException.of("Sefer", tripId));
-        // Veli sadece çocuğunun yolcusu olduğu sefer için talep açabilir (kapsam dışı 404).
-        if (kind == CorrectionKind.REVIEW && !assignmentRepository.isOnRoster(studentId, trip.getRoute().getId(),
+        // Veli sadece çocuğunun yolcusu olduğu sefer için talep açabilir; personel de yalnızca seferin
+        // yolcu listesindeki öğrenci için düzeltme isteyebilir (güvenlik denetimi Y-3). Yolcu listesi dışı
+        // bir öğrenci için daha önce oluşmuş uygunsuz bir yoklama satırı bu kuralı aşmaya yetmez (kapsam dışı 404).
+        if (!assignmentRepository.isOnRoster(studentId, trip.getRoute().getId(),
                 trip.getDirection(), trip.getBusinessDate())) {
             throw NotFoundException.of("Sefer", tripId);
         }

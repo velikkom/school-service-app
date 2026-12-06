@@ -1,5 +1,8 @@
 package com.okulservisi.backend.auth.service;
 
+import com.okulservisi.backend.common.config.secrets.SecretPolicy;
+import com.okulservisi.backend.common.logging.LogMasking;
+import com.okulservisi.backend.common.validation.PasswordPolicy;
 import com.okulservisi.backend.user.entity.Role;
 import com.okulservisi.backend.user.entity.User;
 import com.okulservisi.backend.user.repository.UserRepository;
@@ -48,8 +51,15 @@ public class AdminBootstrapRunner implements ApplicationRunner {
                     "Sistemde hiç ADMIN kullanıcı yok ve BOOTSTRAP_ADMIN_EMAIL/BOOTSTRAP_ADMIN_PASSWORD "
                             + "tanımlı değil. İlk ADMIN oluşturulamıyor.");
         }
+        if (SecretPolicy.isPlaceholder(bootstrapPassword)) {
+            throw new IllegalStateException("BOOTSTRAP_ADMIN_PASSWORD örnek/yer tutucu bir değer içeriyor. İlk ADMIN oluşturulamıyor.");
+        }
+        PasswordPolicy.violation(bootstrapPassword).ifPresent(message -> {
+            throw new IllegalStateException("BOOTSTRAP_ADMIN_PASSWORD parola politikasını karşılamıyor: " + message);
+        });
         if (userRepository.existsByEmailIgnoreCase(bootstrapEmail)) {
-            log.warn("Bootstrap ADMIN e-postası ({}) başka bir kullanıcıda zaten kayıtlı, atlanıyor.", bootstrapEmail);
+            log.warn("Bootstrap ADMIN e-postası ({}) başka bir kullanıcıda zaten kayıtlı, atlanıyor.",
+                    LogMasking.maskEmail(bootstrapEmail));
             return;
         }
         User admin = new User();
@@ -58,7 +68,8 @@ public class AdminBootstrapRunner implements ApplicationRunner {
         admin.setFullName(bootstrapFullName);
         admin.setRole(Role.ADMIN);
         admin.setActive(true);
-        userRepository.save(admin);
-        log.info("İlk ADMIN kullanıcı oluşturuldu: {}", bootstrapEmail);
+        User saved = userRepository.save(admin);
+        log.info("İlk ADMIN kullanıcı oluşturuldu (kullanıcı id={}, e-posta={}).", saved.getId(),
+                LogMasking.maskEmail(bootstrapEmail));
     }
 }

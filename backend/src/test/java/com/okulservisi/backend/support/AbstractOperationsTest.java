@@ -64,6 +64,7 @@ public abstract class AbstractOperationsTest extends AbstractIntegrationTest {
     @Autowired protected ParentStudentLinkRepository parentStudentLinkRepository;
     @Autowired protected NotificationRepository notificationRepository;
     @Autowired protected ContractRepository contractRepository;
+    @Autowired protected com.okulservisi.backend.trip.repository.TripRepository tripRepository;
 
     protected HttpHeaders auth(User user) {
         String token = jwtService.generateAccessToken(user.getId(), user.getEmail(), user.getRole());
@@ -161,6 +162,16 @@ public abstract class AbstractOperationsTest extends AbstractIntegrationTest {
         contract.setStartDate(LocalDate.now(ISTANBUL).minusMonths(1));
         contract.setStatus(ContractStatus.ACTIVE);
         return contractRepository.save(contract);
+    }
+
+    /**
+     * Güvenlik denetimi Y-3: canlı yoklama yalnızca IN_PROGRESS seferde yazılabilir. Gelecek tarihli test
+     * seferleri başlatma uç noktasının tarih kuralına takılmadan doğrudan durum güncellenerek canlıya alınır.
+     */
+    protected void markInProgress(Scenario s) {
+        com.okulservisi.backend.trip.entity.Trip trip = tripRepository.findById(s.trip.id()).orElseThrow();
+        trip.setStatus(com.okulservisi.backend.trip.entity.TripStatus.IN_PROGRESS);
+        tripRepository.save(trip);
     }
 
     protected LocalDate today() {

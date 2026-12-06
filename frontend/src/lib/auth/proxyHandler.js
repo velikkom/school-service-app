@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { BACKEND_INTERNAL_URL } from "@/lib/auth/env";
+import { trustedClientIpHeaders } from "@/lib/auth/clientIp";
 import { readAuthCookies, setAuthCookies, clearAuthCookies } from "@/lib/auth/authCookies";
-import { refreshAccessToken } from "@/lib/auth/authSession";
+import { refreshAccessToken, refreshedCookieValues } from "@/lib/auth/authSession";
 import { isCsrfValid } from "@/lib/auth/csrf";
 import { apiErrorResponse, unauthorized, csrfForbidden, badGateway } from "@/lib/auth/serverApiError";
 
@@ -82,19 +83,21 @@ export function createDomainProxy(backendBasePath) {
     }
 
     const finalResponse = await passthrough(retryRes);
-    setAuthCookies(
-      finalResponse,
-      { accessToken: refreshed.accessToken, refreshToken: refreshed.refreshToken },
-      { rotateCsrf: false }
-    );
+    const cookieValues = refreshedCookieValues(refreshed);
+    setAuthCookies(finalResponse, cookieValues.tokens, cookieValues.options);
     return finalResponse;
   }
 
   return { GET: handle, POST: handle, PATCH: handle, PUT: handle, DELETE: handle };
 }
 
-export async function callBackend(path, { method, accessToken, body, idempotencyKey }) {
-  const headers = {};
+/**
+ * @param {object} options
+ * @param {Request} [options.request] verilirse istemci IP'si INTERNAL_SERVICE_KEY ile kanıtlanarak backend'e
+ *   iletilir (hız sınırlama, güvenlik denetimi Y-2)
+ */
+export async function callBackend(path, { method, accessToken, body, idempotencyKey, request }) {
+  const headers = request ? { ...trustedClientIpHeaders(request) } : {};
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
@@ -124,6 +127,15 @@ export async function passthrough(backendRes) {
   // tarayıcı tarafındaki indirme yardımcısı (lib/download.js) dosya adını bu başlıktan okur.
   const contentDisposition = backendRes.headers.get("content-disposition");
   if (contentDisposition) headers.set("content-disposition", contentDisposition);
+  // Güvenlik denetimi O-5: backend'in no-store/nosniff başlıkları BFF'te kaybolmasın. Kişisel veri içeren
+  // yanıtlar tarayıcıda/ara önbellekte saklanmaz.
+  headers.set("cache-control", "no-store, max-age=0");
+  headers.set("pragma", "no-cache");
+  headers.set("x-content-type-options", "nosniff");
+  if (contentType && contentType.toLowerCase().startsWith("text/html")) {
+    // Makbuz/ekstre HTML'i doğrudan açılırsa betik çalıştıramaz ve çerçevelenemez.
+    headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; sandbox allow-modals");
+  }
   const body = NULL_BODY_STATUSES.has(backendRes.status) ? null : text;
   return new NextResponse(body, { status: backendRes.status, headers });
 }

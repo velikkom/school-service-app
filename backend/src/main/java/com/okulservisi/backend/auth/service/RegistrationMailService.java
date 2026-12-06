@@ -1,5 +1,6 @@
 package com.okulservisi.backend.auth.service;
 
+import com.okulservisi.backend.common.logging.LogMasking;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,7 +46,7 @@ public class RegistrationMailService {
         } catch (Exception ex) {
             // Kayıt talebi akışı (202 davranışı) e-posta gönderimi başarısız olsa bile bozulmamalı;
             // hata detayları (token/alıcı içeriği) loglanmaz, sadece gönderim başarısızlığı not edilir.
-            log.error("Kayıt doğrulama e-postası gönderilemedi (alıcı maskelenmiştir).", ex);
+            log.error("Kayıt doğrulama e-postası gönderilemedi (alıcı maskelenmiştir): {} {}", ex.getClass().getSimpleName(), LogMasking.sanitize(ex.getMessage()));
         }
     }
 }

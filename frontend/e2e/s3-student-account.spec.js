@@ -2,10 +2,9 @@
 // Sprint 3 — STUDENT hesabını öğrenci kaydına bağlama (arayüzden; user_id'ye elle SQL yazılmaz).
 // ADMIN yeni hesabı mevcut hesap oluşturma akışıyla hazırlayıp bağlar → STUDENT giriş yapar ve kendi profil,
 // servis ve yoklama verisini görür → ADMIN bağı kaldırır → açık oturum ve arayüz önbelleği eski erişimi
-// sürdüremez. Ayrıca "Mevcut hesap" ile bağlama. Gerçek backend + BFF, izole ssp_e2e veritabanı.
+// sürdüremez (D-5: oturum hemen düşer). Ayrıca "Mevcut hesap" ile bağlama. Gerçek backend + BFF, izole ssp_e2e veritabanı.
 const { test, expect } = require("@playwright/test");
 const { login, loadSeed } = require("./support/helpers");
-const { mintExpiredAccessToken, e2eEnv } = require("./support/e2eEnv");
 const { buildServiceFixture, createStudentAccount } = require("./support/fixtures");
 const { expectToast, submitDialog, closeDialog, acceptConfirm } = require("./support/ui");
 
@@ -73,20 +72,21 @@ test("yeni STUDENT hesabı arayüzden bağlanır, öğrenci kendi verisini gör�
   await admin.reload();
   await expect(accountCard(admin).getByText("Bağlı hesap yok")).toBeVisible();
 
-  // Açık öğrenci oturumu: istemci içi gezinme (önbellek) ve tam yenileme eski veriyi göstermez.
+  // D-5: bağ kaldırılınca açık öğrenci oturumu hemen düşer (tokenVersion); eski oturumla veri alınamaz.
+  await student.goto("/servisim");
+  await expect(student).toHaveURL(/\/login\?from=%2Fservisim&expired=1/);
+  expect((await student.request.get("/api/auth/me")).status()).toBe(401);
+  expect((await student.request.get(`/api/students/${fx.student.id}`)).status()).toBe(401);
+  await expect(student.getByText(fx.route.name)).toHaveCount(0);
+
+  // Yeniden giriş: hesap aktif ama kayda bağlı değil; arayüz önbelleği eski veriyi göstermez.
+  await login(student, { email, password: tempPassword });
   await student.goto("/servisim");
   await expect(student.getByText("Öğrenci kaydın bağlı değil")).toBeVisible();
   await expect(student.getByText(fx.route.name)).toHaveCount(0);
   await student.getByRole("link", { name: /Yoklama/ }).first().click();
   await expect(student.getByText("Öğrenci kaydın bağlı değil")).toBeVisible();
   await expect(student.getByText("Bindi")).toHaveCount(0);
-
-  // Erişim belirteci dolduğunda eski oturum yenilenemez (bağ kaldırılırken refresh token'lar iptal edildi).
-  const me = await (await student.request.get("/api/auth/me")).json();
-  const host = new URL(e2eEnv().baseUrl).hostname;
-  await studentCtx.addCookies([{ name: "ssp_at", value: mintExpiredAccessToken({ userId: me.id, email, role: "STUDENT" }), domain: host, path: "/", httpOnly: true, sameSite: "Lax" }]);
-  await student.goto("/servisim");
-  await expect(student).toHaveURL(/\/login/);
 
   await adminCtx.close();
   await studentCtx.close();

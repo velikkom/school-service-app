@@ -90,8 +90,7 @@ test("kayıt talebi: Mailpit'teki geçerli doğrulama bağlantısı tamamlanır;
     await page.getByRole("textbox", { name: "Ad", exact: true }).fill("Sprint");
     await page.getByLabel("Soyad").fill(`Üç ${tag}`);
     await page.getByLabel("E-posta").fill(email);
-    await page.locator("#pw-password").fill("S3e2e-Kayit-1234");
-    await page.locator("#pw-passwordConfirm").fill("S3e2e-Kayit-1234");
+    await expect(page.locator("#pw-password"), "Y-1: talepte şifre alanı yok").toHaveCount(0);
     await page.getByRole("button", { name: "Talep gönder" }).click();
     await expect(page.getByText("Talebiniz alındı")).toBeVisible();
   };
@@ -102,7 +101,14 @@ test("kayıt talebi: Mailpit'teki geçerli doğrulama bağlantısı tamamlanır;
   const mail = await waitForMail(email, { after: since });
   const link = extractLink(mail, "/e-posta-dogrula");
   expect(new URL(link).origin).toBe(new URL(e2eEnv().baseUrl).origin);
-  await page.goto(link);
+  // Y-1: şifre, e-posta sahipliği bağlantıyla kanıtlanınca belirlenir.
+  const verifyWithPassword = async (url) => {
+    await page.goto(url);
+    await page.locator("#pw-password").fill("S3e2e-Kayit-1234");
+    await page.locator("#pw-passwordConfirm").fill("S3e2e-Kayit-1234");
+    await page.getByRole("button", { name: "Doğrula ve şifreyi kaydet" }).click();
+  };
+  await verifyWithPassword(link);
   await expect(page.getByText("E-posta adresiniz doğrulandı")).toBeVisible();
 
   // ADMIN kuyruğunda doğrulanmış talep görünür.
@@ -114,7 +120,7 @@ test("kayıt talebi: Mailpit'teki geçerli doğrulama bağlantısı tamamlanır;
   expect(mine.emailVerifiedAt).toBeTruthy();
 
   // Aynı bağlantı ikinci kez: reddedilir.
-  await page.goto(link);
+  await verifyWithPassword(link);
   await expect(page.getByText("Doğrulama bağlantısı geçersiz")).toBeVisible();
 
   // Süresi dolmuş bağlantı: reddedilir.
@@ -123,7 +129,7 @@ test("kayıt talebi: Mailpit'teki geçerli doğrulama bağlantısı tamamlanır;
   await fill(email2);
   const link2 = extractLink(await waitForMail(email2, { after: since2 }), "/e-posta-dogrula");
   expireTokenInE2eDb("registration_verification_token", new URL(link2).searchParams.get("token") ?? "");
-  await page.goto(link2);
+  await verifyWithPassword(link2);
   await expect(page.getByText("Doğrulama bağlantısı geçersiz")).toBeVisible();
 });
 

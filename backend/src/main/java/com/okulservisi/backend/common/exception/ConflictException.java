@@ -8,4 +8,8 @@ public class ConflictException extends ApiException {
     public ConflictException(String message) {
         super(HttpStatus.CONFLICT, "CONFLICT", message);
     }
+
+    public ConflictException(String message, String errorCode) {
+        super(HttpStatus.CONFLICT, errorCode, message);
+    }
 }

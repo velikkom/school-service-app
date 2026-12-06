@@ -2,11 +2,20 @@ spring:
   application:
     name: school-service-backend
   profiles:
-    active: ${SPRING_PROFILES_ACTIVE:dev}
+    # Profil verilmezse güvenli varsayılan "prod" (Swagger kapalı, zorunlu sırlar denetlenir). Yerel
+    # geliştirmede .env içinde SPRING_PROFILES_ACTIVE=dev verilir (bkz. docs/SECURITY.md).
+    active: ${SPRING_PROFILES_ACTIVE:prod}
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/school_service}
     username: ${DB_USERNAME:school_service_app}
-    password: ${DB_PASSWORD:change-me-strong-password}
+    # Varsayılan parola YOK: prod profilinde zorunludur, örnek değer hiçbir profilde kabul edilmez
+    # (bkz. StartupConfigurationValidator).
+    password: ${DB_PASSWORD:}
+    hikari:
+      data-source-properties:
+        # PostgreSQL hata ayrıntıları (ör. "Key (tc_no)=(...)") istisna mesajlarına/loglara
+        # kişisel veri taşımasın (güvenlik denetimi D-6).
+        logServerErrorDetail: false
   jpa:
     open-in-view: false
     hibernate:
@@ -31,6 +40,13 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Backend'e yalnızca BFF erişir. Varsayılan olarak yalnız loopback'e bağlanır; BFF başka bir
+  # host/container'da çalışıyorsa SERVER_ADDRESS=0.0.0.0 verilip erişim ağ katmanında (firewall,
+  # özel ağ) BFF ile sınırlandırılmalıdır (bkz. docs/SECURITY.md "Dağıtım varsayılanları").
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  # Yönlendirme başlıkları (X-Forwarded-*) istemciden kabul edilmez; istemci IP'si yalnızca
+  # INTERNAL_SERVICE_KEY ile doğrulanan BFF'ten alınır (bkz. ClientIpResolver).
+  forward-headers-strategy: none
 
 app:
   jwt:
@@ -54,12 +70,15 @@ app:
     # paylaşılan sır - bkz. docs/SECURITY.md "Sosyal giriş". BOŞSA bu uç nokta HER ZAMAN 401 döner
     # (fail-closed) - asla "boş header boş secret'a eşit" şeklinde bypass edilemez.
     internal-service-key: ${INTERNAL_SERVICE_KEY:}
+    # Güvenlik denetimi D-7: T.C. no / sağlık notu alan şifreleme ana anahtarı (Base64, >=32 bayt). Zorunlu.
+    data-encryption-key: ${DATA_ENCRYPTION_KEY:}
 
 springdoc:
+  # Varsayılan KAPALI; yalnızca dev profilinde varsayılan açık (application-dev.yml).
   api-docs:
-    enabled: ${SWAGGER_ENABLED:true}
+    enabled: ${SWAGGER_ENABLED:false}
   swagger-ui:
-    enabled: ${SWAGGER_ENABLED:true}
+    enabled: ${SWAGGER_ENABLED:false}
 
 management:
   endpoints:

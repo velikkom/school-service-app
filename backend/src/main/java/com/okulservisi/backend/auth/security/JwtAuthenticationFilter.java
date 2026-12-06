@@ -29,6 +29,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
+    private final com.okulservisi.backend.auth.repository.RefreshTokenRepository refreshTokenRepository;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
@@ -48,6 +49,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         Long userId = jwtService.extractUserId(claims);
         Optional<User> userOpt = userRepository.findById(userId);
         if (userOpt.isEmpty() || !userOpt.get().isActive()) {
+            return;
+        }
+        // D-5: parola/rol/aktiflik değişikliği sonrası eski token'lar (sürüm uyuşmazlığı) ve çıkış
+        // yapılmış oturumun token'ları (sid'in refresh ailesi iptal) kabul edilmez.
+        if (jwtService.extractTokenVersion(claims) != userOpt.get().getTokenVersion()) {
+            return;
+        }
+        Optional<java.util.UUID> sessionId = jwtService.extractSessionId(claims);
+        if (sessionId.isPresent()
+                && !refreshTokenRepository.isSessionActive(sessionId.get(), userId, java.time.Instant.now())) {
             return;
         }
         AuthenticatedUser principal = new AuthenticatedUser(userOpt.get());
