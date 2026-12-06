@@ -16,6 +16,7 @@ import com.okulservisi.backend.auth.dto.request.SocialLoginRequest;
 import com.okulservisi.backend.auth.dto.response.SocialLoginResponse;
 import com.okulservisi.backend.auth.dto.request.VerifyEmailRequest;
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
+import com.okulservisi.backend.auth.security.ClientIpResolver;
 import com.okulservisi.backend.auth.service.AuthService;
 import com.okulservisi.backend.auth.service.PasswordManagementService;
 import com.okulservisi.backend.auth.service.RegistrationRequestService;
@@ -43,6 +44,7 @@ public class AuthController {
     private final PasswordManagementService passwordManagementService;
     private final RegistrationRequestService registrationRequestService;
     private final SocialAuthService socialAuthService;
+    private final ClientIpResolver clientIpResolver;
 
     @PostMapping(AuthApiPaths.LOGIN)
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
@@ -95,7 +97,7 @@ public class AuthController {
     @PostMapping(AuthApiPaths.REGISTER_REQUESTS_VERIFY_EMAIL)
     public ResponseEntity<Void> verifyRegistrationEmail(@Valid @RequestBody VerifyEmailRequest request,
             HttpServletRequest httpRequest) {
-        registrationRequestService.verifyEmail(request.token(), clientIp(httpRequest));
+        registrationRequestService.verifyEmail(request, clientIp(httpRequest));
         return ResponseEntity.noContent().build();
     }
 
@@ -112,11 +114,8 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    /** İstemci yönlendirme başlıkları dikkate alınmaz; bkz. {@link ClientIpResolver} (güvenlik denetimi Y-2). */
     private String clientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return clientIpResolver.resolve(request);
     }
 }

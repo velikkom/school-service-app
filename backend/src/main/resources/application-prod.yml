@@ -1,9 +1,9 @@
-# docs/SECURITY.md: production'da Swagger kapalı varsayılan, SWAGGER_ENABLED ile açıkça kontrol edilir.
+# docs/SECURITY.md: production'da Swagger HER ZAMAN kapalıdır (SWAGGER_ENABLED bu profilde etkisizdir).
 springdoc:
   api-docs:
-    enabled: ${SWAGGER_ENABLED:false}
+    enabled: false
   swagger-ui:
-    enabled: ${SWAGGER_ENABLED:false}
+    enabled: false
 
 logging:
   level:

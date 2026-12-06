@@ -79,6 +79,10 @@ for ($run = 1; $run -le $Runs; $run++) {
   $jwtSecret = New-Secret 48
   $adminEmail = "e2e-admin-$($runId.ToLower())@example.test"
   $adminPassword = "E2e-" + ((New-Secret 18) -replace "[^A-Za-z0-9]", "x")
+  # BFF ile backend AYNI anahtari paylasir: BFF istemci IP'sini bu anahtarla kanitlayarak iletir (hiz sinirlama).
+  $internalKey = New-Secret 32
+  # Guvenlik denetimi D-7: alan sifreleme anahtari (her kosuda yeni, yalniz bu surecin ortaminda).
+  $dataKey = New-Secret 32
   $backendProc = $null
   $runExit = 1
   $verification = $null
@@ -98,7 +102,7 @@ for ($run = 1; $run -le $Runs; $run++) {
       MAIL_HOST = "127.0.0.1"; MAIL_PORT = "$MailSmtp"; MAIL_FROM = "no-reply@e2e.example.test"
       RESET_PASSWORD_BASE_URL = "http://localhost:$FrontPort/sifre-sifirla"
       REGISTRATION_VERIFICATION_BASE_URL = "http://localhost:$FrontPort/e-posta-dogrula"
-      OAUTH_REDIRECT_BASE_URL = "http://localhost:$FrontPort"; INTERNAL_SERVICE_KEY = (New-Secret 32)
+      OAUTH_REDIRECT_BASE_URL = "http://localhost:$FrontPort"; INTERNAL_SERVICE_KEY = $internalKey; DATA_ENCRYPTION_KEY = $dataKey
       GOOGLE_OAUTH_CLIENT_ID = ""; FACEBOOK_OAUTH_CLIENT_ID = ""; X_OAUTH_CLIENT_ID = ""
     }
     $saved = @{}
@@ -144,7 +148,7 @@ for ($run = 1; $run -le $Runs; $run++) {
       E2E_DB_CONTAINER = $DbContainer; E2E_DB_NAME = $DbName; E2E_DB_USER = $DbUser
       BACKEND_INTERNAL_URL = "http://127.0.0.1:$BackendPort"; BFF_COOKIE_SECRET = (New-Secret 32)
       JWT_ACCESS_TOKEN_TTL_MINUTES = "15"; JWT_REFRESH_TOKEN_TTL_DAYS = "1"; NEXT_DIST_DIR = ".next-e2e"
-      OAUTH_REDIRECT_BASE_URL = "http://localhost:$FrontPort"; INTERNAL_SERVICE_KEY = ""
+      OAUTH_REDIRECT_BASE_URL = "http://localhost:$FrontPort"; INTERNAL_SERVICE_KEY = $internalKey
       GOOGLE_OAUTH_CLIENT_ID = ""; FACEBOOK_OAUTH_CLIENT_ID = ""; X_OAUTH_CLIENT_ID = ""
     }
     $savedP = @{}

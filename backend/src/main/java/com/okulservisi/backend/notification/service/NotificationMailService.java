@@ -1,5 +1,6 @@
 package com.okulservisi.backend.notification.service;
 
+import com.okulservisi.backend.common.logging.LogMasking;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,7 +43,7 @@ public class NotificationMailService {
         try {
             mailSender.send(message);
         } catch (Exception ex) {
-            log.error("Bildirim e-postası gönderilemedi (alıcı maskelenmiştir).", ex);
+            log.error("Bildirim e-postası gönderilemedi (alıcı maskelenmiştir): {} {}", ex.getClass().getSimpleName(), LogMasking.sanitize(ex.getMessage()));
         }
     }
 }

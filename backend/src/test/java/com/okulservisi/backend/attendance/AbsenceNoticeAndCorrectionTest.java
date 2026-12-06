@@ -105,7 +105,8 @@ class AbsenceNoticeAndCorrectionTest extends AbstractOperationsTest {
                 new HttpEntity<>(auth(s.hostess.getUser())), AbsenceNoticeResponse[].class);
         assertThat(list.getBody()).hasSize(1);
 
-        // Çocuk durağa geldi: görevli binişi kaydedebilir.
+        // Çocuk durağa geldi: sefer başladıktan sonra görevli binişi kaydedebilir.
+        markInProgress(s);
         ResponseEntity<String> boarding = post("/api/trips/" + s.trip.id() + "/attendance-events/boardings",
                 new BoardingRequest(s.student.getId()), auth(s.hostess.getUser()), String.class);
         assertThat(boarding.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -182,6 +183,7 @@ class AbsenceNoticeAndCorrectionTest extends AbstractOperationsTest {
     @Test
     void correction_byDriver_approvedByAdmin_appliesRules_writesAudit_andCannotBeAppliedTwice() throws Exception {
         Scenario s = scenario(RouteDirection.MORNING, LocalDate.of(2026, 12, 13));
+        markInProgress(s);
         post("/api/trips/" + s.trip.id() + "/attendance-events/boardings", new BoardingRequest(s.student.getId()),
                 auth(s.driver.getUser()), String.class);
 
@@ -254,6 +256,7 @@ class AbsenceNoticeAndCorrectionTest extends AbstractOperationsTest {
     @Test
     void correction_toDroppedOff_addsBoardingBeforeDropoff() {
         Scenario s = scenario(RouteDirection.AFTERNOON, LocalDate.of(2026, 12, 14));
+        markInProgress(s);
         post("/api/trips/" + s.trip.id() + "/attendance-events/absences",
                 new com.okulservisi.backend.attendance.dto.request.AbsenceRequest(s.student.getId(), null),
                 auth(s.driver.getUser()), String.class);
@@ -274,6 +277,7 @@ class AbsenceNoticeAndCorrectionTest extends AbstractOperationsTest {
     @Test
     void correction_staleSource_isNotOverwritten_andCanBeRejected() {
         Scenario s = scenario(RouteDirection.AFTERNOON, LocalDate.of(2026, 12, 15));
+        markInProgress(s);
         post("/api/trips/" + s.trip.id() + "/attendance-events/boardings", new BoardingRequest(s.student.getId()),
                 auth(s.driver.getUser()), String.class);
         Long id = post("/api/attendance-corrections", new AttendanceCorrectionCreateRequest(s.trip.id(),
@@ -313,6 +317,7 @@ class AbsenceNoticeAndCorrectionTest extends AbstractOperationsTest {
     @Test
     void correction_concurrentApprovals_applyOnlyOnce() throws Exception {
         Scenario s = scenario(RouteDirection.MORNING, LocalDate.of(2026, 12, 16));
+        markInProgress(s);
         post("/api/trips/" + s.trip.id() + "/attendance-events/boardings", new BoardingRequest(s.student.getId()),
                 auth(s.driver.getUser()), String.class);
         Long id = post("/api/attendance-corrections", new AttendanceCorrectionCreateRequest(s.trip.id(),
@@ -350,6 +355,7 @@ class AbsenceNoticeAndCorrectionTest extends AbstractOperationsTest {
     @Test
     void parentReview_onlyForOwnChild_andStudentCannotRequest() {
         Scenario s = scenario(RouteDirection.MORNING, LocalDate.of(2026, 12, 17));
+        markInProgress(s);
         post("/api/trips/" + s.trip.id() + "/attendance-events/absences",
                 new com.okulservisi.backend.attendance.dto.request.AbsenceRequest(s.student.getId(), null),
                 auth(s.driver.getUser()), String.class);

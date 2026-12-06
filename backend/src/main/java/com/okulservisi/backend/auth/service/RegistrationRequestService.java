@@ -2,6 +2,7 @@ package com.okulservisi.backend.auth.service;
 
 import com.okulservisi.backend.auth.dto.request.RegistrationRequestApproveRequest;
 import com.okulservisi.backend.auth.dto.request.RegistrationRequestCreateRequest;
+import com.okulservisi.backend.auth.dto.request.VerifyEmailRequest;
 import com.okulservisi.backend.auth.dto.request.RegistrationRequestRejectRequest;
 import com.okulservisi.backend.auth.entity.RegistrationRequest;
 import com.okulservisi.backend.auth.entity.RegistrationRequestStatus;
@@ -18,7 +19,7 @@ public interface RegistrationRequestService {
 
     void createRequest(RegistrationRequestCreateRequest request, String clientIp);
 
-    void verifyEmail(String token, String clientIp);
+    void verifyEmail(VerifyEmailRequest request, String clientIp);
 
     Page<RegistrationRequest> list(RegistrationRequestStatus status, Pageable pageable);
 

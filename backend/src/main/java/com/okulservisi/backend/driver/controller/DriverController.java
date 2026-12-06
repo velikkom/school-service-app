@@ -71,7 +71,7 @@ public class DriverController {
 
     @PatchMapping(DriverApiPaths.BY_ID)
     @AdminOnly
-    public ResponseEntity<DriverResponse> update(@PathVariable Long id, @RequestBody DriverUpdateRequest request) {
+    public ResponseEntity<DriverResponse> update(@PathVariable Long id, @Valid @RequestBody DriverUpdateRequest request) {
         return ResponseEntity.ok(driverMapper.toResponse(driverService.update(id, request)));
     }
 }

@@ -11,6 +11,7 @@ import {
 import { setAuthCookies } from "@/lib/auth/authCookies";
 import { BACKEND_INTERNAL_URL, INTERNAL_SERVICE_KEY, IS_PRODUCTION } from "@/lib/auth/env";
 import { sanitizeLocalPath } from "@/lib/auth/safeRedirect";
+import { trustedClientIpHeaders } from "@/lib/auth/clientIp";
 
 /**
  * GET /api/auth/social/{provider}/callback — docs/SECURITY.md "Sosyal giriş" adım 2-4.
@@ -55,7 +56,11 @@ export async function GET(request, context) {
   try {
     backendRes = await fetch(`${BACKEND_INTERNAL_URL}/api/auth/social-login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Internal-Service-Key": INTERNAL_SERVICE_KEY },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Internal-Service-Key": INTERNAL_SERVICE_KEY,
+        ...trustedClientIpHeaders(request),
+      },
       body: JSON.stringify({
         provider: provider.toUpperCase(),
         providerUserId: identity.providerUserId,
@@ -85,15 +90,14 @@ export async function GET(request, context) {
   }
 
   if (data.status === "NEEDS_LINKING") {
+    if (!data.linkTicket) return fail("backend_error");
     const response = NextResponse.redirect(new URL("/login?socialLink=1", origin));
     response.cookies.set({ name: OAUTH_STATE_COOKIE, value: "", path: "/api/auth/social", maxAge: 0 });
     response.cookies.set({
       name: OAUTH_PENDING_LINK_COOKIE,
-      value: packPendingLink({
-        provider: provider.toUpperCase(),
-        providerUserId: identity.providerUserId,
-        email: identity.email,
-      }),
+      // O-3: sağlayıcı kimliği çerezde TAŞINMAZ; yalnızca backend'in bu doğrulanmış akış için ürettiği
+      // tek kullanımlık, kullanıcıya bağlı bağlama bileti (imzalı + HttpOnly) saklanır.
+      value: packPendingLink({ linkTicket: data.linkTicket, email: identity.email }),
       httpOnly: true,
       secure: IS_PRODUCTION,
       sameSite: "lax",
