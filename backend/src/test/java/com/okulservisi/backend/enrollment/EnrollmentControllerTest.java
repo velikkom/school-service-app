@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.okulservisi.backend.auth.security.JwtService;
 import com.okulservisi.backend.common.web.ApiError;
+import com.okulservisi.backend.contract.dto.request.ContractApproveRequest;
 import com.okulservisi.backend.contract.entity.ContractStatus;
+import com.okulservisi.backend.student.dto.request.StudentUpdateRequest;
 import com.okulservisi.backend.enrollment.dto.request.EnrollmentCreateRequest;
 import com.okulservisi.backend.enrollment.dto.response.EnrollmentResponse;
 import com.okulservisi.backend.parent.entity.Parent;
@@ -270,8 +272,11 @@ class EnrollmentControllerTest extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.CONFLICT);
     }
 
+    // Güvenlik denetimi D-1: başka bir öğrencide kayıtlı T.C. no veliye AYIRT EDİLEBİLİR bir yanıt vermez
+    // (eski 409, başkasının kayıt durumunu sorgulama aracıydı). Başvuru alınır, öğrenci çakışma bayrağıyla açılır,
+    // ADMIN düzeltene kadar sözleşme onayı engellenir.
     @Test
-    void create_tcNoAlreadyUsedByAnotherStudent_returns409() {
+    void create_tcNoAlreadyUsedByAnotherStudent_isIndistinguishable_andBlocksApprovalUntilAdminFixes() throws Exception {
         setDefaultMonthlyFee(new BigDecimal("1250.00"));
         String tcNo = uniqueTcNo();
         Student existing = new Student();
@@ -283,12 +288,51 @@ class EnrollmentControllerTest extends AbstractIntegrationTest {
 
         User parentUser = createParentUser();
         createParentProfile(parentUser, "Öz Kayıt Velisi 4");
+        User otherParent = createParentUser();
+        createParentProfile(otherParent, "Öz Kayıt Velisi 4b");
 
-        ResponseEntity<ApiError> response = restTemplate().exchange(
+        ResponseEntity<String> duplicate = restTemplate().exchange(
                 "/api/parents/me/student-enrollments", HttpMethod.POST,
-                new HttpEntity<>(validRequest(tcNo), authHeaderFor(parentUser)), ApiError.class);
+                new HttpEntity<>(validRequest(tcNo), authHeaderFor(parentUser)), String.class);
+        ResponseEntity<String> fresh = restTemplate().exchange(
+                "/api/parents/me/student-enrollments", HttpMethod.POST,
+                new HttpEntity<>(validRequest(uniqueTcNo()), authHeaderFor(otherParent)), String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CREATED).isEqualTo(fresh.getStatusCode());
+        assertThat(duplicate.getBody()).doesNotContainIgnoringCase("conflict").doesNotContain("Var Olan");
+
+        EnrollmentResponse body = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules()
+                .disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue(duplicate.getBody(), EnrollmentResponse.class);
+        Student flagged = studentRepository.findById(body.student().id()).orElseThrow();
+        assertThat(flagged.isTcConflict()).isTrue();
+        assertThat(flagged.getTcNoHash()).isNull();
+        assertThat(studentRepository.findById(existing.getId()).orElseThrow().getTcNo()).isEqualTo(tcNo);
+
+        User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
+        ResponseEntity<ApiError> blocked = restTemplate().exchange(
+                "/api/contracts/" + body.contract().id() + "/approve", HttpMethod.POST,
+                new HttpEntity<>(new ContractApproveRequest(new BigDecimal("1250.00"), null, null), authHeaderFor(admin)),
+                ApiError.class);
+        assertThat(blocked.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(blocked.getBody().error()).isEqualTo("STUDENT_TC_CONFLICT");
+
+        // ADMIN aynı numarayı tekrar onaylamaya çalışırsa hâlâ 409; doğru numarayla düzeltince onay açılır.
+        ResponseEntity<ApiError> stillTaken = restTemplate().exchange("/api/students/" + flagged.getId(), HttpMethod.PATCH,
+                new HttpEntity<>(new StudentUpdateRequest(null, null, tcNo, null, null), authHeaderFor(admin)), ApiError.class);
+        assertThat(stillTaken.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        ResponseEntity<String> fixed = restTemplate().exchange("/api/students/" + flagged.getId(), HttpMethod.PATCH,
+                new HttpEntity<>(new StudentUpdateRequest(null, null, uniqueTcNo(), null, null), authHeaderFor(admin)), String.class);
+        assertThat(fixed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Student resolved = studentRepository.findById(flagged.getId()).orElseThrow();
+        assertThat(resolved.isTcConflict()).isFalse();
+        assertThat(resolved.getTcNoHash()).isNotNull();
+
+        ResponseEntity<String> approved = restTemplate().exchange(
+                "/api/contracts/" + body.contract().id() + "/approve", HttpMethod.POST,
+                new HttpEntity<>(new ContractApproveRequest(new BigDecimal("1250.00"), null, null), authHeaderFor(admin)),
+                String.class);
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test

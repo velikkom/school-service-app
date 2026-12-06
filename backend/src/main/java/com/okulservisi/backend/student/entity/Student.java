@@ -1,9 +1,14 @@
 package com.okulservisi.backend.student.entity;
 
+import com.okulservisi.backend.common.crypto.BlindIndexListener;
+import com.okulservisi.backend.common.crypto.BlindIndexed;
+import com.okulservisi.backend.common.crypto.EncryptedStringConverter;
 import com.okulservisi.backend.common.entity.BaseAuditable;
 import com.okulservisi.backend.school.entity.School;
 import com.okulservisi.backend.user.entity.User;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -28,7 +33,8 @@ import lombok.Setter;
 @AllArgsConstructor
 @Entity
 @Table(name = "student")
-public class Student extends BaseAuditable {
+@EntityListeners(BlindIndexListener.class)
+public class Student extends BaseAuditable implements BlindIndexed {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -44,8 +50,18 @@ public class Student extends BaseAuditable {
     @Column(name = "birth_date", nullable = false)
     private LocalDate birthDate;
 
+    /** Güvenlik denetimi D-7: veritabanında AES-GCM ile şifreli tutulur ({@link EncryptedStringConverter}). */
+    @Convert(converter = EncryptedStringConverter.class)
     @Column(name = "tc_no")
     private String tcNo;
+
+    /** D-7: T.C. no kör indeksi (HMAC-SHA256); tekillik/arama bunun üzerinden. {@link BlindIndexListener} doldurur. */
+    @Column(name = "tc_no_hash")
+    private String tcNoHash;
+
+    /** D-1: veli öz-kaydında T.C. no başka bir öğrencide kayıtlıydı; ADMIN incelemesine kadar kör indeks boş kalır. */
+    @Column(name = "tc_conflict", nullable = false)
+    private boolean tcConflict;
 
     @Column(name = "school_name")
     private String schoolName;
@@ -69,6 +85,7 @@ public class Student extends BaseAuditable {
     @Column(name = "gender")
     private Gender gender;
 
+    @Convert(converter = EncryptedStringConverter.class)
     @Column(name = "health_note")
     private String healthNote;
 
@@ -83,4 +100,9 @@ public class Student extends BaseAuditable {
 
     @Column(name = "address_line")
     private String addressLine;
+
+    @Override
+    public boolean isTcNoIndexSuppressed() {
+        return tcConflict;
+    }
 }

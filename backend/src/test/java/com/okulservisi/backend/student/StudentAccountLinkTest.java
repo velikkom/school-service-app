@@ -177,10 +177,17 @@ class StudentAccountLinkTest extends AbstractIntegrationTest {
         assertThat(unlink(admin, s.getId()).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(linkedUserId(s.getId())).isNull();
 
-        // Aynı (süresi dolmamış) access token artık kaydı göremez; liste boş döner.
+        // Güvenlik denetimi D-5: bağ kaldırılınca hesabın açık oturumları (access token dahil) hemen düşer.
         assertThat(restTemplate().exchange("/api/students/" + s.getId(), HttpMethod.GET, new HttpEntity<>(sessionHeaders), String.class)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        // Yeniden giriş yapan hesap artık kaydı göremez; liste boş döner.
+        LoginResponse relogin = restTemplate().postForObject("/api/auth/login",
+                new LoginRequest(account.getEmail(), TestUsers.DEFAULT_RAW_PASSWORD, false), LoginResponse.class);
+        HttpHeaders fresh = new HttpHeaders();
+        fresh.set("Authorization", "Bearer " + relogin.accessToken());
+        assertThat(restTemplate().exchange("/api/students/" + s.getId(), HttpMethod.GET, new HttpEntity<>(fresh), String.class)
                 .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        ResponseEntity<JsonNode> list = restTemplate().exchange("/api/students", HttpMethod.GET, new HttpEntity<>(sessionHeaders), JsonNode.class);
+        ResponseEntity<JsonNode> list = restTemplate().exchange("/api/students", HttpMethod.GET, new HttpEntity<>(fresh), JsonNode.class);
         assertThat(list.getBody().get("totalElements").asLong()).isZero();
         // Eski oturum yenilenemez.
         assertThat(restTemplate().postForEntity("/api/auth/refresh", new RefreshRequest(login.refreshToken()), String.class)
@@ -226,7 +233,15 @@ class StudentAccountLinkTest extends AbstractIntegrationTest {
 
         assertThat(restTemplate().exchange("/api/users/" + account.getId() + "/activate", HttpMethod.POST,
                 new HttpEntity<>(auth(admin)), String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // D-5: pasifleştirme öncesi verilmiş token'lar yeniden etkinleştirmeden sonra da geçersiz kalır;
+        // kullanıcı yeniden giriş yapınca bağlı kaydına erişir.
         assertThat(restTemplate().exchange("/api/students/" + s.getId(), HttpMethod.GET, new HttpEntity<>(auth(account)), String.class)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        LoginResponse relogin = restTemplate().postForObject("/api/auth/login",
+                new LoginRequest(account.getEmail(), TestUsers.DEFAULT_RAW_PASSWORD, false), LoginResponse.class);
+        HttpHeaders fresh = new HttpHeaders();
+        fresh.set("Authorization", "Bearer " + relogin.accessToken());
+        assertThat(restTemplate().exchange("/api/students/" + s.getId(), HttpMethod.GET, new HttpEntity<>(fresh), String.class)
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 

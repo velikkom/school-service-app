@@ -6,9 +6,10 @@ import { OAUTH_PENDING_LINK_COOKIE, unpackPendingLink } from "@/lib/auth/oauth";
 
 /**
  * POST /api/auth/social-link — docs/API.md §1, docs/SECURITY.md "Sosyal giriş" adım 5.
- * Authenticated + CSRF korumalı. İstemci BOŞ bir body gönderir — bağlanacak sosyal kimlik
- * (provider/providerUserId/email) istemci JS'ine HİÇ açılmaz, SADECE `/social/{provider}/callback`
- * adımında bırakılan HttpOnly+imzalı `ssp_oauth_pending_link` çerezinden sunucu tarafında okunur.
+ * Authenticated + CSRF korumalı. İstemci BOŞ bir body gönderir. `/social/{provider}/callback` adımında
+ * backend'in ürettiği tek kullanımlık bağlama bileti HttpOnly+imzalı `ssp_oauth_pending_link` çerezinden
+ * sunucu tarafında okunur. Backend sağlayıcı kimliğini istek gövdesinden DEĞİL, bu biletten okur ve
+ * biletin bu oturumun kullanıcısına ait olduğunu kendisi doğrular (güvenlik denetimi O-3).
  * Oturum zaten "hesabın kontrolü" kanıtıdır (change-password ile AYNI desen) — ayrıca şifre istenmez.
  */
 export async function POST(request) {
@@ -23,7 +24,7 @@ export async function POST(request) {
   }
 
   const pending = unpackPendingLink(request.cookies.get(OAUTH_PENDING_LINK_COOKIE)?.value);
-  if (!pending) {
+  if (!pending?.linkTicket) {
     return apiErrorResponse({
       status: 400,
       error: "VALIDATION_ERROR",
@@ -61,11 +62,7 @@ export async function POST(request) {
     backendRes = await callBackend(path, {
       method: "POST",
       accessToken,
-      body: JSON.stringify({
-        provider: pending.provider,
-        providerUserId: pending.providerUserId,
-        email: pending.email,
-      }),
+      body: JSON.stringify({ linkTicket: pending.linkTicket }),
     });
   } catch {
     return badGateway(path);

@@ -46,6 +46,18 @@ public class RefreshToken extends BaseAuditable {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
+    /** Oturum (rotasyon zinciri) kimliği; access token'daki {@code sid} talebi (güvenlik denetimi D-5). */
+    @Column(name = "family_id", nullable = false)
+    private java.util.UUID familyId;
+
+    /** Bu token yenilenip yerine yenisi üretildiği an (null: hâlâ zincirin güncel token'ı). */
+    @Column(name = "rotated_at")
+    private Instant rotatedAt;
+
+    /** "Beni hatırla" kararı rotasyonda korunur (çerez kalıcılığı için). */
+    @Column(name = "remember_me", nullable = false)
+    private boolean rememberMe;
+
     public boolean isActive(Instant now) {
         return revokedAt == null && expiresAt.isAfter(now);
     }

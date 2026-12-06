@@ -24,6 +24,7 @@ import com.okulservisi.backend.student.entity.Student;
 import com.okulservisi.backend.student.policy.StudentAccessGuard;
 import com.okulservisi.backend.student.repository.StudentRepository;
 import com.okulservisi.backend.trip.entity.Trip;
+import com.okulservisi.backend.trip.entity.TripStatus;
 import com.okulservisi.backend.trip.policy.TripAccessGuard;
 import com.okulservisi.backend.trip.repository.TripRepository;
 import com.okulservisi.backend.user.repository.UserRepository;
@@ -65,7 +66,8 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
     public AttendanceEvent recordBoarding(Long tripId, Long studentId, AuthenticatedUser principal) {
         Trip trip = getTrip(tripId);
         tripAccessGuard.assertStaffAssigned(tripId, principal);
-        Student student = getStudent(studentId);
+        Student student = getRosterStudent(trip, studentId);
+        assertTripInProgress(trip);
 
         assertNoAbsenceConflict(tripId, studentId);
         assertNotAlreadyRecorded(tripId, studentId, AttendanceEventType.BOARDING);
@@ -78,7 +80,8 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
     public AttendanceEvent recordDropoff(Long tripId, Long studentId, AuthenticatedUser principal) {
         Trip trip = getTrip(tripId);
         tripAccessGuard.assertStaffAssigned(tripId, principal);
-        Student student = getStudent(studentId);
+        Student student = getRosterStudent(trip, studentId);
+        assertTripInProgress(trip);
 
         assertNoAbsenceConflict(tripId, studentId);
         assertBoardingExists(tripId, studentId);
@@ -92,7 +95,8 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
     public AttendanceEvent recordAbsence(Long tripId, Long studentId, String reason, AuthenticatedUser principal) {
         Trip trip = getTrip(tripId);
         tripAccessGuard.assertStaffAssigned(tripId, principal);
-        Student student = getStudent(studentId);
+        Student student = getRosterStudent(trip, studentId);
+        assertTripInProgress(trip);
 
         assertNoBoardingOrDropoffConflict(tripId, studentId);
         assertNotAlreadyRecorded(tripId, studentId, AttendanceEventType.ABSENCE);
@@ -108,8 +112,10 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
         }
         Specification<AttendanceEvent> scope = switch (principal.getRole()) {
             case ADMIN -> null;
-            case DRIVER -> AttendanceEventSpecifications.tripDriverUserIdEquals(principal.getUserId());
-            case HOSTESS -> AttendanceEventSpecifications.tripHostessUserIdEquals(principal.getUserId());
+            case DRIVER -> Specification.allOf(AttendanceEventSpecifications.tripDriverUserIdEquals(principal.getUserId()),
+                    AttendanceEventSpecifications.studentOnTripRoster());
+            case HOSTESS -> Specification.allOf(AttendanceEventSpecifications.tripHostessUserIdEquals(principal.getUserId()),
+                    AttendanceEventSpecifications.studentOnTripRoster());
             case PARENT, STUDENT -> {
                 studentAccessGuard.assertReadable(studentId, principal);
                 yield null;
@@ -223,8 +229,28 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
         return tripRepository.findById(tripId).orElseThrow(() -> NotFoundException.of("Sefer", tripId));
     }
 
-    private Student getStudent(Long studentId) {
-        return studentRepository.findById(studentId)
-                .orElseThrow(() -> new BadRequestException("Belirtilen studentId'ye sahip öğrenci bulunamadı."));
+    /**
+     * Güvenlik denetimi Y-3: öğrenci seferin geçerli yolcu listesinde olmalıdır (güzergâh + yön + iş günü için
+     * aktif atama; roster ekranıyla AYNI kural). Var olmayan ve listede olmayan öğrenci aynı 404'ü alır
+     * (öğrencinin varlığı ya da başka güzergâhtaki ataması sızdırılmaz).
+     */
+    private Student getRosterStudent(Trip trip, Long studentId) {
+        if (studentId == null || !studentRouteAssignmentRepository.isOnRoster(studentId, trip.getRoute().getId(),
+                trip.getDirection(), trip.getBusinessDate())) {
+            throw NotFoundException.of("Öğrenci", studentId);
+        }
+        return studentRepository.findById(studentId).orElseThrow(() -> NotFoundException.of("Öğrenci", studentId));
+    }
+
+    /**
+     * Canlı yoklama yalnızca yoldaki ({@code IN_PROGRESS}) seferde girilir (arayüz kuralı F-9 ile aynı).
+     * Planlanan, tamamlanan veya iptal edilen seferdeki değişiklikler yoklama düzeltme talebi akışından
+     * (ADMIN onaylı, denetim kayıtlı) yapılır.
+     */
+    private void assertTripInProgress(Trip trip) {
+        if (trip.getStatus() != TripStatus.IN_PROGRESS) {
+            throw new ConflictException("Yoklama yalnızca yoldaki (başlamış) seferde girilebilir. Geçmiş seferler için "
+                    + "yoklama düzeltme talebi açın.");
+        }
     }
 }

@@ -71,7 +71,7 @@ public class HostessController {
 
     @PatchMapping(HostessApiPaths.BY_ID)
     @AdminOnly
-    public ResponseEntity<HostessResponse> update(@PathVariable Long id, @RequestBody HostessUpdateRequest request) {
+    public ResponseEntity<HostessResponse> update(@PathVariable Long id, @Valid @RequestBody HostessUpdateRequest request) {
         return ResponseEntity.ok(hostessMapper.toResponse(hostessService.update(id, request)));
     }
 }

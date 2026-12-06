@@ -23,11 +23,22 @@ export async function fetchHtmlDocument(path) {
   return { html, filename: m ? m[1] : "belge.html" };
 }
 
+// Blob belge uygulamanın origin'inde açılır ve sayfanın CSP'sini devralır; belgeye ayrıca betikleri,
+// dış kaynakları ve formları tamamen yasaklayan bir CSP eklenir (güvenlik denetimi O-5, savunma derinliği).
+const DOCUMENT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'";
+
+export function withDocumentCsp(html) {
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${DOCUMENT_CSP}">`;
+  const headOpen = /<head[^>]*>/i.exec(html);
+  if (headOpen) return html.slice(0, headOpen.index + headOpen[0].length) + meta + html.slice(headOpen.index + headOpen[0].length);
+  return meta + html;
+}
+
 /** Belgeyi yeni sekmede açar (yazdırma tarayıcıdan). Açılır pencere engellenirse indirir. */
 export async function openHtmlDocument(path) {
   const win = window.open("", "_blank");
   const { html, filename } = await fetchHtmlDocument(path);
-  const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+  const url = URL.createObjectURL(new Blob([withDocumentCsp(html)], { type: "text/html;charset=utf-8" }));
   if (win) {
     win.location.href = url;
   } else {

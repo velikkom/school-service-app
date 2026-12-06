@@ -69,7 +69,7 @@ public class RegistrationRequestController {
 
     @PostMapping(AuthApiPaths.REGISTRATION_REQUEST_REJECT)
     public ResponseEntity<RegistrationRequestResponse> reject(@PathVariable Long id,
-            @RequestBody(required = false) RegistrationRequestRejectRequest request,
+            @Valid @RequestBody(required = false) RegistrationRequestRejectRequest request,
             @AuthenticationPrincipal AuthenticatedUser admin) {
         RegistrationRequestRejectRequest effectiveRequest = request == null
                 ? new RegistrationRequestRejectRequest(null) : request;

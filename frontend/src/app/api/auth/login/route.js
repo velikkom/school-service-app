@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { setAuthCookies } from "@/lib/auth/authCookies";
 import { callBackend, passthrough } from "@/lib/auth/proxyHandler";
+import { rejectUntrustedPublicPost } from "@/lib/auth/publicPostGuard";
 import { apiErrorResponse, badGateway } from "@/lib/auth/serverApiError";
 
 /**
@@ -14,6 +15,8 @@ import { apiErrorResponse, badGateway } from "@/lib/auth/serverApiError";
  */
 export async function POST(request) {
   const path = "/api/auth/login";
+  const rejected = rejectUntrustedPublicPost(request, path);
+  if (rejected) return rejected;
   let body;
   try {
     body = await request.text();
@@ -28,7 +31,7 @@ export async function POST(request) {
 
   let backendRes;
   try {
-    backendRes = await callBackend(path, { method: "POST", body });
+    backendRes = await callBackend(path, { method: "POST", body, request });
   } catch {
     return badGateway(path);
   }

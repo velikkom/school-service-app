@@ -139,7 +139,8 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
         trip.setHostess(hostess);
         trip.setBusinessDate(businessDate);
         trip.setDirection(RouteDirection.MORNING);
-        trip.setStatus(TripStatus.PLANNED);
+        // Güvenlik denetimi Y-3: canlı yoklama yalnızca IN_PROGRESS seferde yazılabilir.
+        trip.setStatus(TripStatus.IN_PROGRESS);
         return tripRepository.save(trip);
     }
 
@@ -149,6 +150,13 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
         student.setBirthDate(LocalDate.of(2015, 6, 1));
         student.setActive(true);
         return studentRepository.save(student);
+    }
+
+    /** Y-3: öğrenciyi seferin yolcu listesine (aynı hat, yön ve tarih için geçerli atama) ekler. */
+    private Student onRoster(Trip trip, Student student) {
+        Stop stop = createStop(trip.getRoute(), "Durak " + UUID.randomUUID().toString().substring(0, 6), 1);
+        assignStudentToStop(student, trip.getRoute(), stop, trip.getBusinessDate());
+        return student;
     }
 
     private Route createRoute() {
@@ -182,7 +190,8 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
         trip.setHostess(hostess);
         trip.setBusinessDate(businessDate);
         trip.setDirection(RouteDirection.MORNING);
-        trip.setStatus(TripStatus.PLANNED);
+        // Güvenlik denetimi Y-3: canlı yoklama yalnızca IN_PROGRESS seferde yazılabilir.
+        trip.setStatus(TripStatus.IN_PROGRESS);
         return tripRepository.save(trip);
     }
 
@@ -201,7 +210,7 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
     void boarding_asAssignedDriver_succeeds() {
         Driver driver = createDriver();
         Trip trip = createTrip(driver, null, LocalDate.of(2026, 3, 1));
-        Student student = createStudent("Yoklama Öğrenci 1");
+        Student student = onRoster(trip, createStudent("Yoklama Öğrenci 1"));
 
         ResponseEntity<AttendanceEventResponse> response = restTemplate().exchange(
                 "/api/trips/" + trip.getId() + "/attendance-events/boardings", HttpMethod.POST,
@@ -217,7 +226,7 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
         Driver assignedDriver = createDriver();
         Driver otherDriver = createDriver();
         Trip trip = createTrip(assignedDriver, null, LocalDate.of(2026, 3, 2));
-        Student student = createStudent("Yoklama Öğrenci 2");
+        Student student = onRoster(trip, createStudent("Yoklama Öğrenci 2"));
 
         ResponseEntity<ApiError> response = restTemplate().exchange(
                 "/api/trips/" + trip.getId() + "/attendance-events/boardings", HttpMethod.POST,
@@ -233,7 +242,7 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
     void boarding_asParentOrStudent_returns403() {
         Driver driver = createDriver();
         Trip trip = createTrip(driver, null, LocalDate.of(2026, 3, 3));
-        Student student = createStudent("Yoklama Öğrenci 3");
+        Student student = onRoster(trip, createStudent("Yoklama Öğrenci 3"));
         User parentUser = TestUsers.createUser(userRepository, passwordEncoder, Role.PARENT, true);
 
         ResponseEntity<ApiError> response = restTemplate().exchange(
@@ -248,7 +257,7 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
     void duplicateBoarding_sameStudentSameTrip_isRejected() {
         Driver driver = createDriver();
         Trip trip = createTrip(driver, null, LocalDate.of(2026, 3, 4));
-        Student student = createStudent("Yoklama Öğrenci 4");
+        Student student = onRoster(trip, createStudent("Yoklama Öğrenci 4"));
         HttpHeaders headers = authHeaderFor(driver.getUser());
 
         ResponseEntity<AttendanceEventResponse> first = restTemplate().exchange(
@@ -268,7 +277,7 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
     void dropoff_withoutPriorBoarding_isRejected() {
         Driver driver = createDriver();
         Trip trip = createTrip(driver, null, LocalDate.of(2026, 3, 5));
-        Student student = createStudent("Yoklama Öğrenci 5");
+        Student student = onRoster(trip, createStudent("Yoklama Öğrenci 5"));
 
         ResponseEntity<ApiError> response = restTemplate().exchange(
                 "/api/trips/" + trip.getId() + "/attendance-events/dropoffs", HttpMethod.POST,
@@ -284,7 +293,7 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
     void dropoff_afterBoarding_succeeds() {
         Driver driver = createDriver();
         Trip trip = createTrip(driver, null, LocalDate.of(2026, 3, 6));
-        Student student = createStudent("Yoklama Öğrenci 6");
+        Student student = onRoster(trip, createStudent("Yoklama Öğrenci 6"));
         HttpHeaders headers = authHeaderFor(driver.getUser());
 
         restTemplate().exchange("/api/trips/" + trip.getId() + "/attendance-events/boardings", HttpMethod.POST,
@@ -303,8 +312,8 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
         Driver driver = createDriver();
         Trip tripA = createTrip(driver, null, LocalDate.of(2026, 3, 7));
         Trip tripB = createTrip(driver, null, LocalDate.of(2026, 3, 8));
-        Student studentA = createStudent("Yoklama Öğrenci 7a");
-        Student studentB = createStudent("Yoklama Öğrenci 7b");
+        Student studentA = onRoster(tripA, createStudent("Yoklama Öğrenci 7a"));
+        Student studentB = onRoster(tripB, createStudent("Yoklama Öğrenci 7b"));
         HttpHeaders headers = authHeaderFor(driver.getUser());
 
         // tripA: önce boarding, sonra absence -> reddedilmeli.
@@ -332,7 +341,7 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
     void getStudentAttendance_asAdmin_seesAllRecords() {
         Driver driver = createDriver();
         Trip trip = createTrip(driver, null, LocalDate.of(2026, 3, 9));
-        Student student = createStudent("Yoklama Öğrenci 8");
+        Student student = onRoster(trip, createStudent("Yoklama Öğrenci 8"));
         restTemplate().exchange("/api/trips/" + trip.getId() + "/attendance-events/boardings", HttpMethod.POST,
                 new HttpEntity<>(new BoardingRequest(student.getId()), authHeaderFor(driver.getUser())),
                 AttendanceEventResponse.class);
@@ -350,7 +359,7 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
     void getStudentAttendance_asUnrelatedParent_returns404() {
         Driver driver = createDriver();
         Trip trip = createTrip(driver, null, LocalDate.of(2026, 3, 10));
-        Student student = createStudent("Yoklama Öğrenci 9");
+        Student student = onRoster(trip, createStudent("Yoklama Öğrenci 9"));
         restTemplate().exchange("/api/trips/" + trip.getId() + "/attendance-events/boardings", HttpMethod.POST,
                 new HttpEntity<>(new BoardingRequest(student.getId()), authHeaderFor(driver.getUser())),
                 AttendanceEventResponse.class);
@@ -377,7 +386,7 @@ class AttendanceEventControllerTest extends AbstractIntegrationTest {
         Driver otherDriver = createDriver();
         Trip ownTrip = createTrip(driver, null, LocalDate.of(2026, 3, 11));
         Trip otherTrip = createTrip(otherDriver, null, LocalDate.of(2026, 3, 11));
-        Student student = createStudent("Yoklama Öğrenci 10");
+        Student student = onRoster(otherTrip, onRoster(ownTrip, createStudent("Yoklama Öğrenci 10")));
 
         restTemplate().exchange("/api/trips/" + ownTrip.getId() + "/attendance-events/boardings", HttpMethod.POST,
                 new HttpEntity<>(new BoardingRequest(student.getId()), authHeaderFor(driver.getUser())),

@@ -124,7 +124,7 @@ public class ContractController {
     @PostMapping(ContractApiPaths.REJECT)
     @AdminOnly
     public ResponseEntity<ContractResponse> reject(@PathVariable Long id,
-            @RequestBody(required = false) ContractRejectRequest request) {
+            @Valid @RequestBody(required = false) ContractRejectRequest request) {
         ContractRejectRequest effectiveRequest = request == null ? new ContractRejectRequest(null) : request;
         return ResponseEntity.ok(toResponse(contractService.reject(id, effectiveRequest)));
     }

@@ -1,6 +1,8 @@
 package com.okulservisi.backend.payment.service.impl;
 
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
+import com.okulservisi.backend.auth.security.CurrentActor;
+import com.okulservisi.backend.common.service.AuditLogService;
 import com.okulservisi.backend.billing.repository.MonthlyChargeRepository;
 import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
@@ -18,6 +20,9 @@ import com.okulservisi.backend.student.repository.StudentRepository;
 import com.okulservisi.backend.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +53,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final UserRepository userRepository;
     private final StudentAccessGuard studentAccessGuard;
     private final StudentScopePolicy studentScopePolicy;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional
@@ -57,12 +63,21 @@ public class PaymentServiceImpl implements PaymentService {
         if (normalizedKey != null) {
             Optional<Payment> existing = paymentRepository.findByIdempotencyKey(normalizedKey);
             if (existing.isPresent()) {
-                return existing.get();
+                return assertSameRequest(existing.get(), request);
             }
         }
 
         Student student = studentRepository.findByIdForUpdate(request.studentId())
                 .orElseThrow(() -> new BadRequestException("Belirtilen studentId'ye sahip öğrenci bulunamadı."));
+
+        if (normalizedKey != null) {
+            // S-2: aynı anahtarla eşzamanlı ikinci istek öğrenci kilidini bekler; kilit alındıktan sonra
+            // anahtar tekrar kontrol edilir ki unique ihlaline düşmeden ilk ödeme döndürülsün.
+            Optional<Payment> existing = paymentRepository.findByIdempotencyKey(normalizedKey);
+            if (existing.isPresent()) {
+                return assertSameRequest(existing.get(), request);
+            }
+        }
 
         BigDecimal totalCharges = monthlyChargeRepository.sumAmountByStudentId(student.getId());
         BigDecimal totalCompletedPayments = paymentRepository.sumCompletedAmountByStudentId(student.getId());
@@ -82,14 +97,37 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setIdempotencyKey(normalizedKey);
         payment.setCreatedBy(userRepository.getReferenceById(principal.getUserId()));
 
+        Payment saved;
         try {
-            return paymentRepository.save(payment);
+            saved = paymentRepository.save(payment);
         } catch (DataIntegrityViolationException ex) {
             if (normalizedKey != null) {
-                return paymentRepository.findByIdempotencyKey(normalizedKey).orElseThrow(() -> ex);
+                return assertSameRequest(paymentRepository.findByIdempotencyKey(normalizedKey).orElseThrow(() -> ex), request);
             }
             throw ex;
         }
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("studentId", student.getId());
+        detail.put("amount", saved.getAmount());
+        detail.put("method", saved.getMethod());
+        auditLogService.record(principal.getUserId(), "PAYMENT_CREATED", "payment", saved.getId(), detail);
+        return saved;
+    }
+
+    /**
+     * Güvenlik denetimi S-2: aynı {@code Idempotency-Key} yalnızca AYNI istek için mevcut ödemeyi döndürür.
+     * Farklı öğrenci/tutar/yöntem ile tekrar kullanılırsa (istemci hatası veya anahtar çakışması) var olan
+     * ödeme sızdırılmaz ve yeni ödeme de oluşturulmaz: 409.
+     */
+    private Payment assertSameRequest(Payment existing, PaymentCreateRequest request) {
+        boolean same = Objects.equals(existing.getStudent().getId(), request.studentId())
+                && existing.getAmount().compareTo(request.amount()) == 0
+                && existing.getMethod() == request.method();
+        if (!same) {
+            throw new ConflictException("Bu Idempotency-Key farklı bir ödeme isteği için kullanılmış.",
+                    "IDEMPOTENCY_KEY_REUSED");
+        }
+        return existing;
     }
 
     @Override
@@ -99,9 +137,14 @@ public class PaymentServiceImpl implements PaymentService {
         if (payment.getStatus() == PaymentStatus.CANCELLED) {
             throw new ConflictException("Ödeme zaten iptal edilmiş.");
         }
+        Long actorId = CurrentActor.userIdOrNull();
         payment.setStatus(PaymentStatus.CANCELLED);
         payment.setCancelledAt(Instant.now());
-        return paymentRepository.save(payment);
+        payment.setCancelledBy(actorId == null ? null : userRepository.getReferenceById(actorId));
+        Payment saved = paymentRepository.save(payment);
+        auditLogService.record(actorId, "PAYMENT_CANCELLED", "payment", saved.getId(),
+                Map.of("studentId", saved.getStudent().getId(), "amount", saved.getAmount()));
+        return saved;
     }
 
     @Override

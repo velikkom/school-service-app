@@ -19,4 +19,8 @@ public interface ParentRepository extends JpaRepository<Parent, Long>, JpaSpecif
     Optional<Parent> findByIdForUpdate(@Param("id") Long id);
 
     boolean existsByUserId(Long userId);
+
+    boolean existsByTcNoHash(String tcNoHash);
+
+    boolean existsByTcNoHashAndIdNot(String tcNoHash, Long id);
 }

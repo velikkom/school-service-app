@@ -46,7 +46,8 @@ public class RegistrationRequest extends BaseAuditable {
     @Column(name = "email", nullable = false)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    /** Y-1: e-posta doğrulanana kadar null; parola doğrulama bağlantısıyla belirlenir. */
+    @Column(name = "password_hash")
     private String passwordHash;
 
     @Enumerated(EnumType.STRING)

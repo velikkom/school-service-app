@@ -1,6 +1,7 @@
 package com.okulservisi.backend.enrollment.service.impl;
 
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
+import com.okulservisi.backend.common.crypto.SensitiveDataCipher;
 import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.contract.entity.Contract;
@@ -49,6 +50,9 @@ public class EnrollmentServiceImpl implements EnrollmentService {
     private final InstitutionSettingsService institutionSettingsService;
     private final StudentMapper studentMapper;
     private final ContractMapper contractMapper;
+    private final SensitiveDataCipher sensitiveDataCipher;
+    private final com.okulservisi.backend.notification.service.OperationalNotificationService notificationService;
+    private final com.okulservisi.backend.trip.policy.TripAudienceResolver audienceResolver;
 
     /**
      * 2026-11-18 (docs/API.md §19/§27 "ikinci çocuk"): artık SADECE onay bekleyen (PENDING_APPROVAL)
@@ -74,9 +78,10 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         parent = parentRepository.findByIdForUpdate(parent.getId()).orElseThrow();
         assertNoPendingEnrollment(parent.getId());
 
-        if (studentRepository.existsByTcNo(request.student().tcNo())) {
-            throw new ConflictException("Bu T.C. kimlik numarası ile zaten bir öğrenci var.");
-        }
+        // Güvenlik denetimi D-1: başka bir öğrencide kayıtlı T.C. no velinin yanıtında AYIRT EDİLEMEZ
+        // (eski 409 yanıtı, başkasının kayıt durumunu sorgulama aracıydı). Başvuru alınır, öğrenci çakışma
+        // bayrağıyla açılır ve sözleşme onayı ADMIN incelemesine kadar engellenir.
+        boolean tcConflict = studentRepository.existsByTcNoHash(sensitiveDataCipher.blindIndex(request.student().tcNo()));
 
         BigDecimal defaultMonthlyFee = institutionSettingsService.get().getDefaultMonthlyFee();
         if (defaultMonthlyFee == null) {
@@ -91,6 +96,7 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         student.setFullName(request.student().fullName());
         student.setBirthDate(request.student().birthDate());
         student.setTcNo(request.student().tcNo());
+        student.setTcConflict(tcConflict);
         student.setGrade(request.student().grade());
         student.setGender(request.student().gender());
         student.setHealthNote(request.student().healthNote());
@@ -117,6 +123,14 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         contract.setStartDate(LocalDate.now());
         contract.setStatus(ContractStatus.PENDING_APPROVAL);
         Contract savedContract = contractRepository.save(contract);
+
+        if (tcConflict) {
+            notificationService.notify(audienceResolver.adminUsers(),
+                    "Öz-kayıtta T.C. no çakışması",
+                    "Yeni bir öz-kayıt başvurusundaki T.C. kimlik numarası mevcut bir öğrenci kaydıyla çakışıyor."
+                            + " Sözleşme onayından önce öğrenci kaydını inceleyin.",
+                    "student:" + savedStudent.getId() + ":tc-conflict");
+        }
 
         return new EnrollmentResponse(
                 studentMapper.toResponse(savedStudent),

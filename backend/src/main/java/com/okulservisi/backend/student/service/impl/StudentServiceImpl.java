@@ -1,6 +1,7 @@
 package com.okulservisi.backend.student.service.impl;
 
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
+import com.okulservisi.backend.common.crypto.SensitiveDataCipher;
 import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
@@ -46,6 +47,7 @@ public class StudentServiceImpl implements StudentService {
     private final UserRepository userRepository;
     private final TokenRevocationService tokenRevocationService;
     private final AuditLogService auditLogService;
+    private final SensitiveDataCipher sensitiveDataCipher;
 
     @Override
     public Page<Student> list(String q, Long routeId, Boolean isActive, AuthenticatedUser principal, Pageable pageable) {
@@ -71,7 +73,7 @@ public class StudentServiceImpl implements StudentService {
     @Override
     @Transactional
     public Student create(StudentCreateRequest request) {
-        if (request.tcNo() != null && studentRepository.existsByTcNo(request.tcNo())) {
+        if (request.tcNo() != null && studentRepository.existsByTcNoHash(sensitiveDataCipher.blindIndex(request.tcNo()))) {
             throw new ConflictException("Bu T.C. kimlik numarası ile zaten bir öğrenci var.");
         }
         Student student = new Student();
@@ -88,11 +90,17 @@ public class StudentServiceImpl implements StudentService {
     @Transactional
     public Student update(Long id, StudentUpdateRequest request) {
         Student student = getById(id);
-        if (request.tcNo() != null && !request.tcNo().equals(student.getTcNo())
-                && studentRepository.existsByTcNo(request.tcNo())) {
+        // D-7: arama kör indeks üzerinden. D-1: çakışmalı öz-kayıtta ADMIN T.C. no'yu düzelterek (veya
+        // aynı numarayı başka kayıtta olmadığını teyit ederek) çakışma bayrağını kaldırır.
+        if (request.tcNo() != null && (student.isTcConflict() || !request.tcNo().equals(student.getTcNo()))
+                && studentRepository.existsByTcNoHashAndIdNot(sensitiveDataCipher.blindIndex(request.tcNo()), id)) {
             throw new ConflictException("Bu T.C. kimlik numarası ile zaten bir öğrenci var.");
         }
         studentMapper.updateFromRequest(student, request);
+        if (request.tcNo() != null && student.isTcConflict()) {
+            student.setTcConflict(false);
+            auditLogService.record(com.okulservisi.backend.auth.security.CurrentActor.userIdOrNull(), "STUDENT_TC_CONFLICT_RESOLVED", "student", id, Map.of());
+        }
         if (request.schoolId() != null) {
             applySchool(student, request.schoolId());
         }

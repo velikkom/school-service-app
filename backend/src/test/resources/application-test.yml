@@ -42,3 +42,15 @@ app:
     full-name: "Test Bootstrap Admin"
   security:
     internal-service-key: "test-only-internal-service-key-32bytes"
+    # Yalnızca test: rastgele üretilmiş, gerçek ortamda kullanılmayan alan şifreleme anahtarı.
+    data-encryption-key: "ik4HG4yrWO3OOw7uznk4lMii11UtsXlJKUj6Y4vOcbk="
+  # İstemci (IP) bazlı kovalar tüm test paketinde 127.0.0.1'den paylaşılır; testler birbirini etkilemesin
+  # diye yüksek tutulur. Bu kovaların sınırı RateLimitClientBucketIntegrationTest'te ayrı bir bağlamla
+  # düşük değerle doğrulanır. Hesap+istemci kovaları üretim varsayılanıyla (5) kalır.
+  rate-limit:
+    limits:
+      LOGIN_CLIENT: 100000
+      FORGOT_PASSWORD_CLIENT: 100000
+      REGISTER_CLIENT: 100000
+      RESET_PASSWORD_CLIENT: 100000
+      VERIFY_EMAIL_CLIENT: 100000

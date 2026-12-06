@@ -71,42 +71,42 @@ RBAC_MATRIX.md kural 1'in SINIRLI güncellemesi (bkz. docs/KNOWN_LIMITATIONS.md 
 2026-10-23): `POST /api/auth/register-requests` herkese açıktır ama **hiçbir zaman doğrudan bir
 `app_user` oluşturmaz veya aktive etmez.**
 
-- Request: `{ firstName, lastName, email, password, passwordConfirm }`. `role`/`isActive`/
-  `approved` gibi alanlar DTO'da **yoktur** — istemciden gelse dahi Jackson tarafından yok sayılır
-  (bilinmeyen alan hatası vermez, sessizce atlanır — `FAIL_ON_UNKNOWN_PROPERTIES=false` Spring Boot
-  varsayılanı).
-- `password`/`passwordConfirm` eşleşmeli (sunucu tarafında da doğrulanır, sadece istemci tarafında
-  değil); şifre kuralı `ChangePasswordRequest`/`ResetPasswordRequest` ile AYNI (min 8 karakter).
-- **Her zaman `202 Accepted`** döner (forgot-password ile aynı "var/yok ayrımı yapma" ilkesi):
-  - E-posta zaten AKTİF bir `app_user`'a aitse: hiçbir `registration_request` oluşturulmaz/
-    değiştirilmez, mevcut hesaba dokunulmaz (kilitlenmez, değişmez).
-  - E-posta için zaten `PENDING_EMAIL_VERIFICATION` veya `REJECTED` durumda bir kayıt varsa: YENİ
-    bir satır AÇILMAZ — mevcut satır sıfırlanır (ad/soyad/şifre güncellenir, durum
-    `PENDING_EMAIL_VERIFICATION`'a döner), ÖNCEKİ doğrulama token'ları iptal edilir, YENİ bir
-    doğrulama token'ı üretilip e-posta tekrar gönderilir (forgot-password'daki "yeni istekte eski
-    token'lar iptal" deseniyle birebir aynı).
-  - Aksi halde yeni bir `registration_request` satırı (`PENDING_EMAIL_VERIFICATION`) + doğrulama
-    token'ı oluşturulur, doğrulama e-postası gönderilir.
-- `POST /api/auth/register-requests/verify-email` `{ token }` — `password_reset_token` ile AYNI
-  desen: SHA-256 hash karşılaştırma, tek kullanımlık (atomik `claim`), 24 saat TTL, genel
-  ("token geçersiz veya süresi dolmuş") hata mesajı. Başarılı olursa `registration_request.status`
-  → `EMAIL_VERIFIED` (henüz `app_user` OLUŞTURULMAZ — sadece ADMIN'e görünür/işlenebilir hale gelir).
+- Request: `{ firstName, lastName, email }` (güvenlik denetimi Y-1, 2026-12). **Şifre talepte
+  alınmaz**; e-posta sahipliği kanıtlanınca doğrulama sayfasında belirlenir. `role`/`isActive`/
+  `approved` gibi alanlar DTO'da **yoktur** — istemciden gelse dahi yok sayılır.
+- **Her zaman `202 Accepted`** döner ("var/yok ayrımı yapma" ilkesi):
+  - E-posta zaten AKTİF bir `app_user`'a aitse: hiçbir talep oluşturulmaz/değiştirilmez.
+  - E-posta için açık (`PENDING_EMAIL_VERIFICATION`/`EMAIL_VERIFIED`) bir talep varsa: talep
+    **DEĞİŞTİRİLMEZ** (ad/soyad/şifre üzerine yazılamaz). `PENDING_EMAIL_VERIFICATION` ise yalnızca
+    e-posta sahibine yeni bir doğrulama bağlantısı gider (15 dakikada en fazla 3); `EMAIL_VERIFIED`
+    ise hiçbir şey yapılmaz.
+  - `REJECTED` geçmiş kayıt korunur ve YENİ bir talep satırı açılır.
+  - Aynı e-posta için eşzamanlı istekler `pg_advisory_xact_lock` ile sıraya girer; veritabanında da
+    `uq_registration_request_open_email` kısmi tekil indeksi tek açık talebi garanti eder.
+- `POST /api/auth/register-requests/verify-email` `{ token, password, passwordConfirm }` — şifre
+  politikası (en az 10 karakter, en fazla 72 UTF-8 bayt) ve eşleşme önce kontrol edilir; reddedilen
+  istek token'ı tüketmez. Token SHA-256 hash ile aranır, tek kullanımlıktır (atomik `claim`), 24 saat
+  geçerlidir. Başarılı olursa şifre hash'i yazılır, `status` → `EMAIL_VERIFIED` olur ve talebin diğer
+  bağlantıları geçersizleşir.
+- **Geçiş (V15):** doğrulanmamış veya doğrulanmış ama onaylanmamış taleplerdeki eski şifre hash'leri
+  silinir (üzerine yazılmış olabilirler). Şifresi olmadan onaylanan talep için kullanıcıya 24 saatlik
+  bir şifre belirleme bağlantısı gönderilir. Aynı e-postanın eski yinelenen açık talepleri `REJECTED`
+  yapılır.
 - ADMIN onay akışı (`/api/registration-requests/**`, tamamı ADMIN-only):
   - `GET /api/registration-requests?status=&page=&size=` — liste (`status` ile filtrelenebilir;
     verilmezse TÜM durumlar döner — kesin sözleşme docs/API.md §18'dedir, burada sadece akış anlatılır).
   - `GET /api/registration-requests/{id}` — detay.
   - `POST /api/registration-requests/{id}/approve` `{ role, phone? }` — SADECE `status=EMAIL_VERIFIED`
     iken izinli (aksi halde `409` — "E-posta doğrulaması tamamlanmadan hesap etkinleşmesin" kuralı
-    burada uygulanır). Yeni bir `app_user` oluşturur: `passwordHash` kayıt talebinden AYNEN
-    kopyalanır (kullanıcı kendi seçtiği şifreyle giriş yapabilir, ikinci bir "geçici şifre" akışı
-    YOKTUR), `role` ADMIN'in bu istekte belirttiği değerdir (kayıt talebinde `role` hiç yoktu).
+    burada uygulanır). Yeni bir `app_user` oluşturur: `passwordHash` doğrulamada belirlenen hash'tir
+    (V15 öncesi şifresiz talepte rastgele hash + şifre belirleme bağlantısı), `role` ADMIN'in bu istekte belirttiği değerdir (kayıt talebinde `role` hiç yoktu).
     `registration_request.status` → `APPROVED`, `approvedAt`/`approvedByUserId`/`createdUserId` set
     edilir. Veli-öğrenci bağlantısı BURADA KURULMAZ — ADMIN, kullanıcı oluştuktan sonra mevcut
     `POST /api/parent-student-links` akışını AYRI bir adımda kullanır (bkz. docs/API.md §4).
   - `POST /api/registration-requests/{id}/reject` `{ reason? }` — `status=PENDING_EMAIL_VERIFICATION`
     veya `EMAIL_VERIFIED` iken izinli; `app_user` OLUŞTURULMAZ.
-- Rate limit: `register-requests` ve `register-requests/verify-email`, `RateLimiterService` ile
-  login/reset-password ile AYNI (IP+email, 5/15dk) sınırlamaya tabidir.
+- Rate limit: bkz. "Hız sınırlama" (talep: istemci 20/15 dk + istemci+e-posta 5/15 dk; doğrulama:
+  istemci 20/15 dk). Onay ve ret `audit_log`'a yazılır.
 - Doğrulama e-postası yerelde Mailpit üzerinden doğrulanır (`PasswordResetMailService` ile AYNI
   desende yeni bir `RegistrationMailService`).
 
@@ -209,3 +209,93 @@ hatası döner — ASLA sahte bir başarı göstermez.
 - Backend: **tüm** iş kuralı yetkilendirmesi (rol + nesne bazlı sahiplik). BFF hiçbir iş kuralı
   yetkilendirmesi yapmaz/varsaymaz — backend'in döndüğü karar nihaidir. Frontend route guard'ları sadece
   UX amaçlıdır.
+
+## 2026-12 güvenlik düzeltmeleri — işletim notları
+
+Düzeltmelerin özeti: `docs/SECURITY_FIXES.md`.
+
+### Sırları üretme ve döndürme
+
+- Her sır için ayrı, rastgele bir değer üretin (PowerShell, .NET CSPRNG):
+  `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`.
+  `Get-Random` kriptografik değildir, kullanmayın.
+- Açılışta reddedilen değerler: `REPLACE_WITH_…`, `change-me`, `placeholder` vb. örnek değerler;
+  Base64 olmayan veya 32 bayttan kısa `JWT_SECRET` / `DATA_ENCRYPTION_KEY`; 32 karakterden kısa
+  `INTERNAL_SERVICE_KEY` / `BFF_COOKIE_SECRET`; örnek `DB_PASSWORD`; politikaya uymayan
+  `BOOTSTRAP_ADMIN_PASSWORD`. `prod` profilinde `DB_PASSWORD`, `INTERNAL_SERVICE_KEY` ve
+  `BFF_COOKIE_SECRET` zorunludur. Hata mesajları değeri içermez.
+- **Örnek bir sır kullanıldıysa (sızmış kabul edin):**
+  1. Yeni `JWT_SECRET` üretip `.env`'e yazın ve backend'i yeniden başlatın. Eski anahtarla imzalanmış
+     tüm access token'lar geçersiz olur.
+  2. Tüm refresh oturumlarını kapatın ve oturum sürümünü artırın:
+     `UPDATE refresh_token SET revoked_at = now() WHERE revoked_at IS NULL;`
+     `UPDATE app_user SET token_version = token_version + 1;`
+  3. `audit_log` ve kullanıcı listesinde beklenmeyen ADMIN hesaplarını / rol değişikliklerini inceleyin;
+     şüpheli hesapları pasifleştirin, ADMIN şifrelerini değiştirin.
+  4. `BFF_COOKIE_SECRET` ve `INTERNAL_SERVICE_KEY`'i de yenileyin (BFF ve backend'de aynı anda).
+- **Veritabanı şifresini değiştirmek** (yerel kurulum eski örnek şifreyi kullanıyorsa):
+  `docker exec -it ssp-postgres psql -U school_service_app -d school_service -c "\password school_service_app"`
+  ile yeni şifreyi girin, ardından `.env`'de `POSTGRES_PASSWORD` ve `DB_PASSWORD`'ü aynı değerle
+  güncelleyin. (Container adı ve kullanıcı adı `.env`'deki değerlerdir.)
+- **`DATA_ENCRYPTION_KEY`:** kaybolursa şifreli T.C. no ve sağlık notları okunamaz. Kasada yedekleyin.
+  Bu sürümde anahtar döndürme aracı yoktur; döndürme gerekiyorsa yeni sürüm öneki (`enc:v2:`) ile
+  yeniden şifreleme migration'ı yazılmalıdır.
+
+### Profil, ağ ve Swagger
+
+- Varsayılan profil `prod`'dur; yerelde `.env` içinde `SPRING_PROFILES_ACTIVE=dev` kalmalıdır.
+- Backend varsayılan olarak `127.0.0.1`'i dinler (`SERVER_ADDRESS`); container dağıtımında `0.0.0.0`
+  yapılıp 8080 yalnızca BFF/ters proxy ağına açılmalıdır. Compose'daki PostgreSQL ve Mailpit portları
+  yalnızca `127.0.0.1`'e bağlanır.
+- Swagger varsayılan kapalıdır; `dev`'de açıktır; `prod` profilinde ayardan bağımsız kapalıdır.
+- `forward-headers-strategy: none`: backend `X-Forwarded-*` başlıklarına güvenmez.
+
+### Hız sınırlama ve istemci IP'si
+
+- Backend istemci IP'sini yalnızca `X-SSP-Client-IP` + geçerli `X-Internal-Service-Key` birlikte
+  geldiğinde kabul eder (sabit zamanlı karşılaştırma, yalnızca IP literal'i); aksi halde TCP bağlantı
+  adresini kullanır. İstemcinin gönderdiği `X-Forwarded-For` yok sayılır.
+- BFF IP'yi `X-Forwarded-For` zincirinin sağından `TRUSTED_PROXY_HOPS` kadar içeriden okur. Next.js
+  doğrudan internete açıksa 0; önünde N ters proxy varsa N. Next yalnızca ters proxy üzerinden
+  erişilebilir olmalıdır.
+- Ayrı sayaçlar (15 dk pencere): giriş istemci+hesap 5, giriş istemci başarısız deneme 50; şifremi
+  unuttum istemci+hesap 5 / istemci 20; kayıt istemci+hesap 5 / istemci 20; şifre sıfırlama ve e-posta
+  doğrulama istemci 20. Bir istemcinin denemeleri başka istemciden yapılan meşru girişi kilitlemez.
+- Bellek sınırı `app.rate-limit.max-keys` (varsayılan 100 000, LRU) ve süresi dolan anahtarlar atılır.
+- **Kalan risk:** sayaçlar süreç içidir; çoklu instance'ta paylaşılmaz (Redis/Bucket4j veya
+  PostgreSQL tabanlı bir sayaç gerekir). Çok sayıda IP'den dağıtık parola denemesi tam engellenmez;
+  CAPTCHA veya MFA önerilir.
+
+### Oturumlar
+
+- Access token `sid` (oturum ailesi) ve `ver` (kullanıcı oturum sürümü) taşır. Çıkış yalnızca o oturumu,
+  şifre değişikliği / sıfırlama, rol değişikliği, pasifleştirme ve öğrenci hesap bağının kaldırılması
+  kullanıcının TÜM oturumlarını kapatır (access token dahil). Pasifleştirilen hesap yeniden
+  etkinleştirildiğinde eski token'lar geçersiz kalır; kullanıcı yeniden giriş yapar.
+- Refresh her kullanımda döner (aynı aile, mutlak süre uzamaz). Yenilenmiş token 30 sn içinde tekrar
+  gelirse (paralel sekme/BFF) yalnızca access token verilir; daha sonra tekrar gelirse token çalınmış
+  sayılır ve aile kapatılır.
+
+### Hassas veri ve loglar
+
+- `student.tc_no`, `student.health_note`, `parent.tc_no` AES-256-GCM ile şifreli saklanır
+  (`enc:v1:`); tekillik ve arama HMAC-SHA256 kör indeksi (`tc_no_hash`) ile yapılır. Anahtarlar
+  `DATA_ENCRYPTION_KEY`'den amaç bazında türetilir.
+- PostgreSQL sunucu hata ayrıntısı JDBC'de kapalıdır (`logServerErrorDetail=false`); veri bütünlüğü
+  logları yalnızca kısıt adı ve SQLSTATE içerir; e-postalar maskelenir.
+- Veli öz-kaydında başka öğrencide kayıtlı T.C. no veliye ayırt edilebilir bir yanıt vermez; kayıt
+  `tc_conflict` ile işaretlenir, ADMIN'lere bildirim gider ve ADMIN öğrenci kaydını düzeltene kadar
+  sözleşme onayı `409 STUDENT_TC_CONFLICT` döner.
+
+### Üretim kontrol listesi (denetim U-4)
+
+1. `SPRING_PROFILES_ACTIVE=prod` (dev/test ile birlikte değil); backend açılış logunda profil `prod`.
+2. Tüm sırlar benzersiz ve rastgele; örnek değer yok (uygulama zaten açılmaz).
+3. TLS: BFF önünde HTTPS sonlandıran ters proxy; `HTTPS_ONLY=true`; `TRUSTED_PROXY_HOPS` proxy
+   sayısına eşit; HTTP→HTTPS yönlendirmesi.
+4. Ağ: PostgreSQL, Mailpit/SMTP ve backend 8080 internete kapalı; yalnızca BFF backend'e erişir.
+5. `curl -I https://<alan>/` çıktısında `Content-Security-Policy`, `Strict-Transport-Security`,
+   `X-Frame-Options: DENY` görünür; `/api/*` yanıtlarında `Cache-Control: no-store`.
+6. `/swagger-ui.html` ve `/v3/api-docs` 404 döner.
+7. Yedekleme: veritabanı yedeği ile `DATA_ENCRYPTION_KEY` ayrı yerlerde saklanır.
+

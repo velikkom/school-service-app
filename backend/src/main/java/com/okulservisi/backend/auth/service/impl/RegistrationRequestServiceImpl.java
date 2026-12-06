@@ -11,11 +11,14 @@ import com.okulservisi.backend.auth.dto.request.RegistrationRequestApproveReques
 import com.okulservisi.backend.auth.dto.request.RegistrationRequestCreateRequest;
 import com.okulservisi.backend.auth.dto.request.RegistrationRequestRejectRequest;
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
+import com.okulservisi.backend.auth.service.RateLimitBucket;
 import com.okulservisi.backend.auth.service.RateLimiterService;
+import com.okulservisi.backend.auth.dto.request.VerifyEmailRequest;
 import com.okulservisi.backend.auth.service.RegistrationRequestService;
 import com.okulservisi.backend.auth.service.RegistrationVerificationIssuer;
 import com.okulservisi.backend.auth.security.OpaqueTokenGenerator;
 import com.okulservisi.backend.common.exception.BadRequestException;
+import com.okulservisi.backend.common.service.AuditLogService;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
 import com.okulservisi.backend.common.exception.TooManyRequestsException;
@@ -49,9 +52,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class RegistrationRequestServiceImpl implements RegistrationRequestService {
 
     private static final String GENERIC_VERIFY_ERROR = "Token geçersiz veya süresi dolmuş.";
-    /** Yeni satır AÇILMAZ, mevcut satır sıfırlanır (bkz. docs/SECURITY.md) kuralının geçerli olduğu durumlar. */
-    private static final List<RegistrationRequestStatus> RESETTABLE_STATUSES =
-            List.of(RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION, RegistrationRequestStatus.REJECTED);
+    /** Sonuçlanmamış (açık) talep durumları; aynı e-posta için en fazla bir açık talep olabilir. */
+    private static final List<RegistrationRequestStatus> OPEN_STATUSES =
+            List.of(RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION, RegistrationRequestStatus.EMAIL_VERIFIED);
+    /** Yeniden gönderim sınırı: aynı talep için 15 dakikada en fazla 3 doğrulama e-postası. */
+    private static final java.time.Duration RESEND_WINDOW = java.time.Duration.ofMinutes(15);
+    private static final long MAX_LINKS_PER_WINDOW = 3;
 
     private final RegistrationRequestRepository registrationRequestRepository;
     private final RegistrationVerificationTokenRepository registrationVerificationTokenRepository;
@@ -64,78 +70,100 @@ public class RegistrationRequestServiceImpl implements RegistrationRequestServic
     private final ParentRepository parentRepository;
     private final DriverRepository driverRepository;
     private final HostessRepository hostessRepository;
+    private final com.okulservisi.backend.auth.service.PasswordManagementService passwordManagementService;
+    private final AuditLogService auditLogService;
 
     /**
      * docs/SECURITY.md: kullanıcı var/yok fark etmeksizin her zaman 202 — bu metot (rate limit
      * dışında) asla istisna fırlatmaz.
+     *
+     * <p>Güvenlik denetimi Y-1: talep parola TAŞIMAZ ve mevcut açık bir talebin hiçbir alanı sessizce
+     * değiştirilmez.
+     * <ul>
+     *   <li>Aynı e-postada {@code PENDING_EMAIL_VERIFICATION} talep varsa yalnızca e-posta sahibine yeni
+     *       bir doğrulama bağlantısı gönderilir (sınırlı sayıda); ad/soyad/e-posta değişmez.</li>
+     *   <li>{@code EMAIL_VERIFIED} talep varsa hiçbir şey yapılmaz (ADMIN kararı bekleniyor).</li>
+     *   <li>Önceki talep {@code REJECTED} ise geçmiş korunarak YENİ bir talep açılır.</li>
+     * </ul>
+     * Aynı e-postaya eşzamanlı istekler e-posta bazlı danışma kilidiyle sıralanır; ayrıca açık talep
+     * tekilliği veritabanında {@code uq_registration_request_open_email} ile garanti edilir.
      */
     @Transactional
     @Override
     public void createRequest(RegistrationRequestCreateRequest request, String clientIp) {
-        if (!rateLimiterService.tryConsume(clientIp, request.email())) {
+        String email = request.email().trim();
+        if (!rateLimiterService.tryConsume(RateLimitBucket.REGISTER_CLIENT, clientIp)
+                || !rateLimiterService.tryConsume(RateLimitBucket.REGISTER_ACCOUNT_CLIENT, clientIp, email)) {
+            throw new TooManyRequestsException("Çok fazla deneme yapıldı, lütfen daha sonra tekrar deneyin.");
+        }
+        registrationRequestRepository.lockEmail(email);
+        if (userRepository.findByEmailIgnoreCase(email).filter(User::isActive).isPresent()) {
+            // E-posta zaten AKTİF bir app_user'a ait - mevcut hesaba dokunulmaz, yeni talep açılmaz.
+            return;
+        }
+        List<RegistrationRequest> open = registrationRequestRepository.findByEmailIgnoreCaseAndStatusIn(email, OPEN_STATUSES);
+        if (!open.isEmpty()) {
+            RegistrationRequest existing = open.get(0);
+            if (existing.getStatus() == RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION
+                    && registrationVerificationTokenRepository.countIssuedSince(existing.getId(),
+                            Instant.now().minus(RESEND_WINDOW)) < MAX_LINKS_PER_WINDOW) {
+                // Yeni bağlantı yalnızca e-posta sahibine gider; eski bağlantılar da süreleri dolana kadar geçerlidir.
+                registrationVerificationIssuer.issueAndSend(existing);
+            }
+            return;
+        }
+
+        RegistrationRequest registrationRequest = new RegistrationRequest();
+        registrationRequest.setFirstName(request.firstName().trim());
+        registrationRequest.setLastName(request.lastName().trim());
+        registrationRequest.setEmail(email);
+        registrationRequest.setPasswordHash(null);
+        registrationRequest.setStatus(RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION);
+        RegistrationRequest saved = registrationRequestRepository.save(registrationRequest);
+        registrationVerificationIssuer.issueAndSend(saved);
+    }
+
+    /**
+     * E-posta sahipliği doğrulanır ve parola BU ADIMDA belirlenir (Y-1). Token tek kullanımlıktır
+     * (atomik claim), süresi dolmuş/kullanılmış/geçersiz token genel bir 401 alır; talep satırı
+     * kilitlenir, talebe ait diğer kullanılmamış bağlantılar geçersiz kılınır. Parola kuralı ve
+     * tekrar eşleşmesi token tüketilmeden ÖNCE kontrol edilir (hatalı form bağlantıyı yakmaz).
+     */
+    @Transactional
+    @Override
+    public void verifyEmail(VerifyEmailRequest request, String clientIp) {
+        if (!rateLimiterService.tryConsume(RateLimitBucket.VERIFY_EMAIL_CLIENT, clientIp)) {
             throw new TooManyRequestsException("Çok fazla deneme yapıldı, lütfen daha sonra tekrar deneyin.");
         }
         if (!request.password().equals(request.passwordConfirm())) {
             throw new BadRequestException("Şifreler eşleşmiyor.");
         }
-        if (userRepository.findByEmailIgnoreCase(request.email()).filter(User::isActive).isPresent()) {
-            // E-posta zaten AKTİF bir app_user'a ait - mevcut hesaba dokunulmaz, yeni talep açılmaz.
-            return;
-        }
-        List<RegistrationRequest> resettable = registrationRequestRepository
-                .findByEmailIgnoreCaseAndStatusIn(request.email(), RESETTABLE_STATUSES);
-        RegistrationRequest registrationRequest = resettable.isEmpty() ? new RegistrationRequest() : resettable.get(0);
-        boolean isReset = registrationRequest.getId() != null;
-
-        registrationRequest.setFirstName(request.firstName());
-        registrationRequest.setLastName(request.lastName());
-        registrationRequest.setEmail(request.email().trim());
-        registrationRequest.setPasswordHash(passwordEncoder.encode(request.password()));
-        registrationRequest.setStatus(RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION);
-        registrationRequest.setEmailVerifiedAt(null);
-        registrationRequest.setApprovedAt(null);
-        registrationRequest.setApprovedByUser(null);
-        registrationRequest.setRejectedAt(null);
-        registrationRequest.setRejectionReason(null);
-        registrationRequest.setCreatedUser(null);
-        RegistrationRequest saved = registrationRequestRepository.save(registrationRequest);
-
-        if (isReset) {
-            registrationVerificationTokenRepository.invalidateAllUnusedForRequest(saved.getId(), Instant.now());
-        }
-        registrationVerificationIssuer.issueAndSend(saved);
-    }
-
-    @Transactional
-    @Override
-    public void verifyEmail(String token, String clientIp) {
-        if (!rateLimiterService.tryConsume(clientIp, "verify-email:" + token.hashCode())) {
-            throw new TooManyRequestsException("Çok fazla deneme yapıldı, lütfen daha sonra tekrar deneyin.");
-        }
-        String tokenHash = opaqueTokenGenerator.hash(token);
+        String tokenHash = opaqueTokenGenerator.hash(request.token());
         RegistrationVerificationToken verificationToken = registrationVerificationTokenRepository
                 .findByTokenHash(tokenHash)
                 .orElseThrow(() -> new UnauthorizedException(GENERIC_VERIFY_ERROR));
-        if (verificationToken.getExpiresAt().isBefore(Instant.now()) || verificationToken.getUsedAt() != null) {
+        Instant now = Instant.now();
+        if (verificationToken.getExpiresAt().isBefore(now) || verificationToken.getUsedAt() != null) {
             throw new UnauthorizedException(GENERIC_VERIFY_ERROR);
         }
         // Eşzamanlı çift kullanım engeli: atomik UPDATE ... WHERE used_at IS NULL (password_reset_token ile AYNI desen).
-        int claimed = registrationVerificationTokenRepository.claim(tokenHash, Instant.now());
+        int claimed = registrationVerificationTokenRepository.claim(tokenHash, now);
         if (claimed == 0) {
             throw new UnauthorizedException(GENERIC_VERIFY_ERROR);
         }
-        RegistrationRequest registrationRequest = verificationToken.getRegistrationRequest();
-        // Talep bu token issue edildikten SONRA reddedilmiş/onaylanmış olabilir (eski token hâlâ
-        // "unused" + süresi dolmamış olabilir çünkü reject() token'ları invalidate ETMİYORDU - bkz.
-        // reject() içindeki invalidateAllUnusedForRequest çağrısı). Sadece hâlâ
-        // PENDING_EMAIL_VERIFICATION durumundaysa ilerlenir - aksi halde REDDEDİLMİŞ/ONAYLANMIŞ bir
-        // talep sessizce EMAIL_VERIFIED'a geri alınıp ADMIN'in kararı atlatılmış olurdu.
+        RegistrationRequest registrationRequest = registrationRequestRepository
+                .findByIdForUpdate(verificationToken.getRegistrationRequest().getId())
+                .orElseThrow(() -> new UnauthorizedException(GENERIC_VERIFY_ERROR));
+        // Talep bu token üretildikten SONRA reddedilmiş/onaylanmış/başka bir bağlantıyla doğrulanmış
+        // olabilir: yalnızca hâlâ PENDING_EMAIL_VERIFICATION ise ilerlenir.
         if (registrationRequest.getStatus() != RegistrationRequestStatus.PENDING_EMAIL_VERIFICATION) {
             throw new UnauthorizedException(GENERIC_VERIFY_ERROR);
         }
+        registrationRequest.setPasswordHash(passwordEncoder.encode(request.password()));
         registrationRequest.setStatus(RegistrationRequestStatus.EMAIL_VERIFIED);
-        registrationRequest.setEmailVerifiedAt(Instant.now());
+        registrationRequest.setEmailVerifiedAt(now);
         registrationRequestRepository.save(registrationRequest);
+        registrationVerificationTokenRepository.invalidateAllUnusedForRequest(registrationRequest.getId(), now);
     }
 
     @Override
@@ -179,7 +207,12 @@ public class RegistrationRequestServiceImpl implements RegistrationRequestServic
         user.setPhone(request.phone());
         user.setRole(request.role());
         user.setActive(true);
-        user.setPasswordHash(registrationRequest.getPasswordHash());
+        // Y-1 geçişi: parolası doğrulama bağlantısıyla belirlenmemiş (V15 öncesi) taleplerde hesap
+        // kullanılamaz rastgele bir parolayla açılır ve e-posta sahibine parola belirleme bağlantısı gider.
+        boolean needsPasswordSetup = registrationRequest.getPasswordHash() == null;
+        user.setPasswordHash(needsPasswordSetup
+                ? passwordEncoder.encode(opaqueTokenGenerator.generate())
+                : registrationRequest.getPasswordHash());
         User savedUser = userRepository.save(user);
 
         // Role'e özgü domain profili burada oluşturulur — ADMIN'in eski iki adımlı akışında
@@ -229,6 +262,12 @@ public class RegistrationRequestServiceImpl implements RegistrationRequestServic
         }
         oAuthIdentityRepository.saveAll(socialIdentities);
 
+        if (needsPasswordSetup) {
+            passwordManagementService.sendPasswordSetupLink(savedUser);
+        }
+        auditLogService.record(admin.getUserId(), "REGISTRATION_REQUEST_APPROVED", "registration_request",
+                registrationRequest.getId(), java.util.Map.of("createdUserId", savedUser.getId(),
+                        "role", request.role().name(), "passwordSetupLinkSent", needsPasswordSetup));
         return savedUser;
     }
 
@@ -248,6 +287,8 @@ public class RegistrationRequestServiceImpl implements RegistrationRequestServic
         // - aksi halde kullanıcı eski e-postasındaki linke tıklayarak reddedilen talebi
         // verifyEmail() üzerinden sessizce EMAIL_VERIFIED'a geri döndürebilirdi.
         registrationVerificationTokenRepository.invalidateAllUnusedForRequest(id, Instant.now());
+        auditLogService.record(admin.getUserId(), "REGISTRATION_REQUEST_REJECTED", "registration_request", id,
+                java.util.Map.of());
         return saved;
     }
 }

@@ -20,5 +20,24 @@ export async function refreshAccessToken(refreshToken) {
   }
   const data = await res.json().catch(() => null);
   if (!data || !data.accessToken) return null;
-  return { accessToken: data.accessToken, refreshToken: data.refreshToken };
+  // Refresh rotasyonu (güvenlik denetimi D-5): backend her yenilemede yeni bir refresh token döner.
+  // Eşzamanlı yenileme toleransında refreshToken null olabilir; o durumda mevcut ssp_rt çerezi korunur.
+  return {
+    accessToken: data.accessToken,
+    refreshToken: data.refreshToken || undefined,
+    refreshTokenExpiresAt: data.refreshTokenExpiresAt,
+    rememberMe: Boolean(data.rememberMe),
+  };
+}
+
+/** Yenileme sonucunu çerezlere yazar; "Beni hatırla" kalıcılığı rotasyonda korunur. */
+export function refreshedCookieValues(refreshed) {
+  return {
+    tokens: {
+      accessToken: refreshed.accessToken,
+      refreshToken: refreshed.refreshToken,
+      refreshTokenExpiresAt: refreshed.refreshTokenExpiresAt,
+    },
+    options: { rotateCsrf: false, rememberMe: refreshed.rememberMe },
+  };
 }

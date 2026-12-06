@@ -15,7 +15,10 @@ public interface StudentRepository extends JpaRepository<Student, Long>, JpaSpec
 
     boolean existsByIdAndUserId(Long id, Long userId);
 
-    boolean existsByTcNo(String tcNo);
+    /** D-7: T.C. no düz metin aranamaz (şifreli); {@code SensitiveDataCipher#blindIndex} ile arama. */
+    boolean existsByTcNoHash(String tcNoHash);
+
+    boolean existsByTcNoHashAndIdNot(String tcNoHash, Long id);
 
     /**
      * NOT (Faz G, additive): docs/DATABASE_DESIGN.md "Bakiye hesaplama" — ödeme eklenirken aynı
