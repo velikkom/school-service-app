@@ -111,14 +111,14 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
             throw NotFoundException.of("Öğrenci", studentId);
         }
         Specification<AttendanceEvent> scope = switch (principal.getRole()) {
-            case ADMIN -> null;
+            case ADMIN -> Specification.unrestricted();
             case DRIVER -> Specification.allOf(AttendanceEventSpecifications.tripDriverUserIdEquals(principal.getUserId()),
                     AttendanceEventSpecifications.studentOnTripRoster());
             case HOSTESS -> Specification.allOf(AttendanceEventSpecifications.tripHostessUserIdEquals(principal.getUserId()),
                     AttendanceEventSpecifications.studentOnTripRoster());
             case PARENT, STUDENT -> {
                 studentAccessGuard.assertReadable(studentId, principal);
-                yield null;
+                yield Specification.unrestricted();
             }
         };
         Specification<AttendanceEvent> spec = Specification.allOf(

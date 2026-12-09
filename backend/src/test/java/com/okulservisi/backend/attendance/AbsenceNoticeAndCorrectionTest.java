@@ -59,7 +59,7 @@ class AbsenceNoticeAndCorrectionTest extends AbstractOperationsTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    private tools.jackson.databind.ObjectMapper objectMapper;
 
     private <T> ResponseEntity<T> post(String url, Object body, HttpHeaders headers, Class<T> type) {
         return restTemplate().exchange(url, HttpMethod.POST, new HttpEntity<>(body, headers), type);
@@ -232,13 +232,13 @@ class AbsenceNoticeAndCorrectionTest extends AbstractOperationsTest {
                 .toList();
         assertThat(audits).hasSize(1);
         assertThat(audits.get(0).getAction()).isEqualTo("ATTENDANCE_CORRECTION_APPROVED");
-        com.fasterxml.jackson.databind.JsonNode detail = objectMapper.readTree(audits.get(0).getDetail());
-        assertThat(detail.get("oldStatus").asText()).isEqualTo("BOARDED");
-        assertThat(detail.get("newStatus").asText()).isEqualTo("ABSENT");
-        assertThat(detail.get("requestReason").asText()).isEqualTo("Yanlışlıkla bindi işaretlendi");
+        tools.jackson.databind.JsonNode detail = objectMapper.readTree(audits.get(0).getDetail());
+        assertThat(detail.get("oldStatus").asString()).isEqualTo("BOARDED");
+        assertThat(detail.get("newStatus").asString()).isEqualTo("ABSENT");
+        assertThat(detail.get("requestReason").asString()).isEqualTo("Yanlışlıkla bindi işaretlendi");
         assertThat(detail.get("requestedByUserId").asLong()).isEqualTo(s.driver.getUser().getId());
         assertThat(detail.get("decidedByUserId").asLong()).isEqualTo(s.admin.getId());
-        assertThat(detail.get("decidedAt").asText()).isNotBlank();
+        assertThat(detail.get("decidedAt").asString()).isNotBlank();
         assertThat(notificationCount(s.driver.getUser(), "attendance-correction:" + id + ":decided")).isEqualTo(1);
 
         // İkinci onay: 409, yoklamaya dokunulmaz.

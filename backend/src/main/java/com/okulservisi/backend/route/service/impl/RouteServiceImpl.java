@@ -42,7 +42,7 @@ public class RouteServiceImpl implements RouteService {
 
     private Specification<Route> scopeSpecification(AuthenticatedUser principal) {
         return switch (principal.getRole()) {
-            case ADMIN -> null;
+            case ADMIN -> Specification.unrestricted();
             case DRIVER -> RouteSpecifications.assignedToDriverUser(principal.getUserId());
             case HOSTESS -> RouteSpecifications.assignedToHostessUser(principal.getUserId());
             case PARENT, STUDENT -> RouteSpecifications.none();

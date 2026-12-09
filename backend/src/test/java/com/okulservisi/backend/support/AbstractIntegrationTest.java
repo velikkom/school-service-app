@@ -1,15 +1,15 @@
 package com.okulservisi.backend.support;
 
 import org.junit.jupiter.api.Tag;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import java.util.function.Supplier;
@@ -50,8 +50,8 @@ import java.util.function.Supplier;
 public abstract class AbstractIntegrationTest {
 
     @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES =
-            new PostgreSQLContainer<>(DockerImageName.parse("postgres:16.4"))
+    static final PostgreSQLContainer POSTGRES =
+            new PostgreSQLContainer(DockerImageName.parse("postgres:16.4"))
                     .withDatabaseName("ssp_test")
                     .withUsername("ssp_test")
                     .withPassword("ssp_test");
@@ -67,7 +67,7 @@ public abstract class AbstractIntegrationTest {
 
     private TestRestTemplate restTemplate;
 
-    protected static PostgreSQLContainer<?> postgresContainer() {
+    protected static PostgreSQLContainer postgresContainer() {
         return POSTGRES;
     }
 
@@ -88,7 +88,7 @@ public abstract class AbstractIntegrationTest {
         if (restTemplate == null) {
             Supplier<ClientHttpRequestFactory> factorySupplier = JdkClientHttpRequestFactory::new;
             RestTemplateBuilder builder = new RestTemplateBuilder()
-                    .rootUri("http://localhost:" + port)
+                    .baseUri("http://localhost:" + port)
                     .requestFactory(factorySupplier);
             restTemplate = new TestRestTemplate(builder);
         }

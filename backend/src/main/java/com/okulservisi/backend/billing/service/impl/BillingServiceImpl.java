@@ -97,7 +97,7 @@ public class BillingServiceImpl implements BillingService {
 
     private Specification<MonthlyCharge> scopeSpecification(AuthenticatedUser principal) {
         Set<Long> ids = studentScopePolicy.accessibleStudentIds(principal);
-        return ids == null ? null : MonthlyChargeSpecifications.studentIdIn(ids);
+        return ids == null ? Specification.unrestricted() : MonthlyChargeSpecifications.studentIdIn(ids);
     }
 
     private YearMonth parsePeriod(String period) {

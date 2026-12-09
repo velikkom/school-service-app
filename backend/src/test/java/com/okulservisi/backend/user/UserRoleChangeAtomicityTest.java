@@ -15,7 +15,7 @@ import com.okulservisi.backend.user.dto.request.UserRoleChangeRequest;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -32,7 +32,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  * ataması UPDATE'ini de geri alır mı?
  *
  * <p>Hatayı üretim API'sine bir "hata tetikleme" parametresi EKLEMEDEN, sadece bu test sınıfının
- * Spring context'inde {@link DriverRepository} bean'ini {@code @MockBean} ile değiştirip
+ * Spring context'inde {@link DriverRepository} bean'ini {@code @MockitoBean} ile değiştirip
  * {@code save(...)}'i fırlatacak şekilde ayarlayarak tetikliyoruz — üretim kodunda hiçbir
  * değişiklik yok, sadece bu testin izole context'inde bir test double var.
  *
@@ -53,7 +53,7 @@ class UserRoleChangeAtomicityTest extends AbstractIntegrationTest {
     @Autowired
     private JwtService jwtService;
 
-    @MockBean
+    @MockitoBean
     private DriverRepository driverRepository;
 
     @Test

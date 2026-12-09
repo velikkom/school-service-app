@@ -71,13 +71,13 @@ public class ContractServiceImpl implements ContractService {
         Specification<Contract> spec = Specification.allOf(
                 ContractSpecifications.hasStudentId(studentId),
                 ContractSpecifications.hasStatus(status),
-                studentId == null ? scopeSpecification(principal) : null);
+                studentId == null ? scopeSpecification(principal) : Specification.unrestricted());
         return contractRepository.findAll(spec, pageable);
     }
 
     private Specification<Contract> scopeSpecification(AuthenticatedUser principal) {
         Set<Long> ids = studentScopePolicy.accessibleStudentIds(principal);
-        return ids == null ? null : ContractSpecifications.studentIdIn(ids);
+        return ids == null ? Specification.unrestricted() : ContractSpecifications.studentIdIn(ids);
     }
 
     @Override

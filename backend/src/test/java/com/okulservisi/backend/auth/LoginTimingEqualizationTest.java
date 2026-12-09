@@ -10,7 +10,7 @@ import com.okulservisi.backend.auth.dto.request.LoginRequest;
 import com.okulservisi.backend.support.AbstractIntegrationTest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -20,7 +20,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  */
 class LoginTimingEqualizationTest extends AbstractIntegrationTest {
 
-    @SpyBean
+    @MockitoSpyBean
     private PasswordEncoder passwordEncoder;
 
     @Test

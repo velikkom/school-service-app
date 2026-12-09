@@ -166,7 +166,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     private Specification<Payment> scopeSpecification(AuthenticatedUser principal) {
         Set<Long> ids = studentScopePolicy.accessibleStudentIds(principal);
-        return ids == null ? null : PaymentSpecifications.studentIdIn(ids);
+        return ids == null ? Specification.unrestricted() : PaymentSpecifications.studentIdIn(ids);
     }
 
     private Payment getById(Long id) {
