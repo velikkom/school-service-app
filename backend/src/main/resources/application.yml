@@ -16,6 +16,10 @@ spring:
         # PostgreSQL hata ayrıntıları (ör. "Key (tc_no)=(...)") istisna mesajlarına/loglara
         # kişisel veri taşımasın (güvenlik denetimi D-6).
         logServerErrorDetail: false
+  jackson:
+    # Spring Boot 4 / Jackson 3: JSON sözleşmesi (alan sırası, tarih biçimi vb.) Boot 3'teki Jackson 2
+    # varsayılanlarıyla aynı kalsın (docs/API.md).
+    use-jackson2-defaults: true
   jpa:
     open-in-view: false
     hibernate:

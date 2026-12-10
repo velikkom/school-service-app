@@ -61,7 +61,7 @@ public class StudentServiceImpl implements StudentService {
 
     private Specification<Student> scopeSpecification(AuthenticatedUser principal) {
         Set<Long> ids = studentScopePolicy.accessibleStudentIds(principal);
-        return ids == null ? null : StudentSpecifications.idIn(ids);
+        return ids == null ? Specification.unrestricted() : StudentSpecifications.idIn(ids);
     }
 
     @Override

@@ -301,8 +301,8 @@ class EnrollmentControllerTest extends AbstractIntegrationTest {
         assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CREATED).isEqualTo(fresh.getStatusCode());
         assertThat(duplicate.getBody()).doesNotContainIgnoringCase("conflict").doesNotContain("Var Olan");
 
-        EnrollmentResponse body = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules()
-                .disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        EnrollmentResponse body = tools.jackson.databind.json.JsonMapper.builder()
+                .disable(tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build()
                 .readValue(duplicate.getBody(), EnrollmentResponse.class);
         Student flagged = studentRepository.findById(body.student().id()).orElseThrow();
         assertThat(flagged.isTcConflict()).isTrue();

@@ -2,7 +2,7 @@ package com.okulservisi.backend.student;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.okulservisi.backend.auth.dto.request.LoginRequest;
 import com.okulservisi.backend.auth.dto.request.RefreshRequest;
 import com.okulservisi.backend.auth.dto.response.LoginResponse;
@@ -137,8 +137,8 @@ class StudentAccountLinkTest extends AbstractIntegrationTest {
         ResponseEntity<JsonNode> otherAccount = restTemplate().exchange("/api/students/" + s.getId() + "/account", HttpMethod.PUT,
                 new HttpEntity<>(new StudentAccountLinkRequest(second.getId()), auth(admin)), JsonNode.class);
         assertThat(otherAccount.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(otherAccount.getBody().get("error").asText()).isEqualTo("CONFLICT");
-        assertThat(otherAccount.getBody().get("path").asText()).isEqualTo("/api/students/" + s.getId() + "/account");
+        assertThat(otherAccount.getBody().get("error").asString()).isEqualTo("CONFLICT");
+        assertThat(otherAccount.getBody().get("path").asString()).isEqualTo("/api/students/" + s.getId() + "/account");
 
         assertThat(link(admin, s2.getId(), first.getId()).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(linkedUserId(s.getId())).isEqualTo(first.getId());

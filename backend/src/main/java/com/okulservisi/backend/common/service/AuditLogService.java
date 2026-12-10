@@ -1,7 +1,7 @@
 package com.okulservisi.backend.common.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.okulservisi.backend.common.entity.AuditLog;
 import com.okulservisi.backend.common.entity.AuditLogRepository;
 import com.okulservisi.backend.user.repository.UserRepository;
@@ -32,7 +32,7 @@ public class AuditLogService {
         log.setEntityId(entityId);
         try {
             log.setDetail(objectMapper.writeValueAsString(detail));
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new IllegalStateException("Denetim kaydı serileştirilemedi.", ex);
         }
         return auditLogRepository.save(log);

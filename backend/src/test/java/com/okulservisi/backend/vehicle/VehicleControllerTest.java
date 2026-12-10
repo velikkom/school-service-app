@@ -224,11 +224,11 @@ class VehicleControllerTest extends AbstractIntegrationTest {
                 new HttpEntity<>(new VehicleCreateRequest("41 " + letters + " " + suffix, 12, "Arama Testi"), authHeaderFor(admin)),
                 VehicleResponse.class);
 
-        ResponseEntity<com.fasterxml.jackson.databind.JsonNode> res = restTemplate().exchange(
+        ResponseEntity<tools.jackson.databind.JsonNode> res = restTemplate().exchange(
                 "/api/vehicles?q=41 " + letters + " " + suffix, HttpMethod.GET, new HttpEntity<>(authHeaderFor(admin)),
-                com.fasterxml.jackson.databind.JsonNode.class);
+                tools.jackson.databind.JsonNode.class);
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(res.getBody().get("totalElements").asLong()).isEqualTo(1);
-        assertThat(res.getBody().get("content").get(0).get("plate").asText()).isEqualTo("41" + letters + suffix);
+        assertThat(res.getBody().get("content").get(0).get("plate").asString()).isEqualTo("41" + letters + suffix);
     }
 }

@@ -69,7 +69,7 @@ public class AssignmentServiceImpl implements AssignmentService {
 
     private Specification<StudentRouteAssignment> scopeSpecification(AuthenticatedUser principal) {
         Set<Long> ids = studentScopePolicy.accessibleStudentIds(principal);
-        return ids == null ? null : AssignmentSpecifications.studentIdIn(ids);
+        return ids == null ? Specification.unrestricted() : AssignmentSpecifications.studentIdIn(ids);
     }
 
     @Override

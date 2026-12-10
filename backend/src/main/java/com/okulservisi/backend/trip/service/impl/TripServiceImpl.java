@@ -90,7 +90,7 @@ public class TripServiceImpl implements TripService {
 
     private Specification<Trip> scopeSpecification(AuthenticatedUser principal) {
         return switch (principal.getRole()) {
-            case ADMIN -> null;
+            case ADMIN -> Specification.unrestricted();
             case DRIVER -> TripSpecifications.assignedToDriverUser(principal.getUserId());
             case HOSTESS -> TripSpecifications.assignedToHostessUser(principal.getUserId());
             case PARENT, STUDENT -> {
