@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-labelledby="t d">
+  <title id="t">Sabah ışığında okul servisi</title>
+  <desc id="d">Bir ebeveyn, sırt çantalı çocuğunu sabah güneşinde kapısı açık sarı okul servisine uğurluyor. Bu sayfa için çizilmiş illüstrasyondur; gerçek kişi, okul logosu veya plaka içermez.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7d7a8"/>
+      <stop offset="0.55" stop-color="#fbe8c8"/>
+      <stop offset="1" stop-color="#fdf3e1"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.82" cy="0.2" r="0.55">
+      <stop offset="0" stop-color="#fff4d6" stop-opacity="1"/>
+      <stop offset="0.25" stop-color="#ffd98a" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ffd98a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e9d6b8"/>
+      <stop offset="1" stop-color="#d9c19c"/>
+    </linearGradient>
+    <linearGradient id="busBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6c04e"/>
+      <stop offset="1" stop-color="#e3a12c"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b5578"/>
+      <stop offset="0.6" stop-color="#22385a"/>
+      <stop offset="1" stop-color="#5a7398"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#fff1cf" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#fff1cf" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- gökyüzü ve güneş -->
+  <rect width="800" height="600" fill="url(#sky)"/>
+  <rect width="800" height="600" fill="url(#sun)"/>
+  <circle cx="660" cy="120" r="46" fill="#fff6dc"/>
+
+  <!-- uzak ağaçlar ve binalar -->
+  <g fill="#e8c79a" opacity="0.9">
+    <rect x="470" y="250" width="70" height="170" rx="4"/>
+    <rect x="550" y="215" width="58" height="205" rx="4"/>
+    <rect x="700" y="260" width="80" height="160" rx="4"/>
+  </g>
+  <g fill="#dcb787" opacity="0.8">
+    <rect x="482" y="270" width="14" height="18" rx="2"/><rect x="510" y="270" width="14" height="18" rx="2"/>
+    <rect x="482" y="305" width="14" height="18" rx="2"/><rect x="510" y="305" width="14" height="18" rx="2"/>
+    <rect x="562" y="235" width="12" height="16" rx="2"/><rect x="586" y="235" width="12" height="16" rx="2"/>
+    <rect x="562" y="268" width="12" height="16" rx="2"/><rect x="586" y="268" width="12" height="16" rx="2"/>
+    <rect x="714" y="282" width="14" height="18" rx="2"/><rect x="744" y="282" width="14" height="18" rx="2"/>
+  </g>
+  <g fill="#b9a66f" opacity="0.75">
+    <ellipse cx="640" cy="330" rx="60" ry="80"/>
+    <ellipse cx="455" cy="350" rx="44" ry="62"/>
+  </g>
+  <g fill="#8f7f4f" opacity="0.55">
+    <rect x="636" y="380" width="8" height="45"/>
+    <rect x="452" y="395" width="7" height="30"/>
+  </g>
+
+  <!-- zemin: yol, kaldırım -->
+  <rect y="420" width="800" height="180" fill="url(#ground)"/>
+  <rect y="420" width="800" height="10" fill="#f1e2c7"/>
+  <rect y="505" width="800" height="95" fill="#cdb28a"/>
+  <rect y="505" width="800" height="6" fill="#bfa27a"/>
+
+  <!-- servis aracı (yan görünüm, yazı/plaka yok) -->
+  <g>
+    <ellipse cx="200" cy="482" rx="250" ry="14" fill="#7a5a2e" opacity="0.22"/>
+    <path d="M-30 250 h420 q36 0 42 34 l14 100 v70 q0 12 -12 12 h-464 z" fill="url(#busBody)"/>
+    <rect x="-30" y="395" width="476" height="16" fill="#c9861c"/>
+    <rect x="-30" y="352" width="476" height="6" fill="#20334f" opacity="0.85"/>
+    <!-- pencereler -->
+    <g fill="url(#glass)">
+      <rect x="-10" y="272" width="72" height="62" rx="8"/>
+      <rect x="74" y="272" width="72" height="62" rx="8"/>
+      <rect x="158" y="272" width="72" height="62" rx="8"/>
+      <rect x="242" y="272" width="72" height="62" rx="8"/>
+      <path d="M396 272 h20 q14 0 18 14 l10 48 h-48 z"/>
+    </g>
+    <g fill="#ffffff" opacity="0.18">
+      <path d="M-4 278 l30 0 l-30 40 z"/><path d="M80 278 l30 0 l-30 40 z"/>
+      <path d="M164 278 l30 0 l-30 40 z"/><path d="M248 278 l30 0 l-30 40 z"/>
+    </g>
+    <!-- açık kapı -->
+    <rect x="328" y="270" width="58" height="170" rx="6" fill="#1b2c47"/>
+    <rect x="334" y="276" width="46" height="70" rx="5" fill="#2f4668"/>
+    <rect x="334" y="352" width="46" height="80" rx="5" fill="#26395a"/>
+    <rect x="330" y="436" width="56" height="10" rx="3" fill="#8a5d18"/>
+    <rect x="320" y="448" width="72" height="8" rx="3" fill="#6f4a14"/>
+    <!-- ön far ve dur kolu -->
+    <rect x="440" y="372" width="14" height="22" rx="4" fill="#fff3cf"/>
+    <!-- güneşin vurduğu kenar ışığı -->
+    <path d="M420 254 q26 6 32 30 l14 100 v58 h-30 v-60 l-12 -96 q-2 -24 -18 -32 z" fill="url(#rim)" opacity="0.5"/>
+    <!-- tekerlekler -->
+    <g>
+      <circle cx="90" cy="458" r="36" fill="#1b2433"/><circle cx="90" cy="458" r="15" fill="#9aa3ad"/>
+      <circle cx="380" cy="458" r="0" fill="none"/>
+      <circle cx="270" cy="458" r="36" fill="#1b2433"/><circle cx="270" cy="458" r="15" fill="#9aa3ad"/>
+    </g>
+  </g>
+
+  <!-- uzun sabah gölgeleri -->
+  <g fill="#7a5a2e" opacity="0.2">
+    <path d="M520 492 l-120 26 l30 6 l130 -28 z"/>
+    <path d="M622 494 l-170 34 l40 8 l175 -36 z"/>
+  </g>
+
+  <!-- çocuk (sırt çantalı, servise yürüyor) -->
+  <g>
+    <!-- bacaklar -->
+    <path d="M500 420 l-12 70 h14 l8 -62 z" fill="#2b3a55"/>
+    <path d="M514 420 l6 70 h14 l-4 -70 z" fill="#2b3a55"/>
+    <rect x="482" y="486" width="24" height="10" rx="5" fill="#3a2a22"/>
+    <rect x="516" y="486" width="24" height="10" rx="5" fill="#3a2a22"/>
+    <!-- gövde -->
+    <path d="M488 352 q20 -12 40 0 l6 72 h-52 z" fill="#d9563f"/>
+    <!-- sırt çantası -->
+    <rect x="520" y="352" width="34" height="56" rx="10" fill="#2f6f8f"/>
+    <rect x="526" y="378" width="22" height="20" rx="5" fill="#25596f"/>
+    <path d="M522 358 q-14 10 -10 34" stroke="#25596f" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <!-- uzanan kol (servise doğru) -->
+    <path d="M492 362 q-26 18 -34 42" stroke="#d9563f" stroke-width="13" fill="none" stroke-linecap="round"/>
+    <circle cx="457" cy="407" r="7" fill="#b9805c"/>
+    <!-- baş -->
+    <rect x="502" y="334" width="12" height="14" rx="4" fill="#b9805c"/>
+    <circle cx="507" cy="318" r="22" fill="#c58c66"/>
+    <path d="M486 314 q4 -26 26 -24 q20 2 18 24 q-10 -10 -26 -8 q-12 2 -18 8 z" fill="#3b261b"/>
+    <!-- ışık kenarı -->
+    <path d="M527 312 q4 12 -2 22" stroke="#ffe3b5" stroke-width="3" fill="none" opacity="0.8" stroke-linecap="round"/>
+  </g>
+
+  <!-- ebeveyn (hafif eğilmiş, el sallıyor) -->
+  <g>
+    <!-- bacaklar -->
+    <path d="M598 380 l-14 112 h18 l14 -104 z" fill="#3d4a5e"/>
+    <path d="M624 380 l12 112 h18 l-8 -112 z" fill="#3d4a5e"/>
+    <rect x="576" y="488" width="30" height="11" rx="5" fill="#2a2420"/>
+    <rect x="634" y="488" width="30" height="11" rx="5" fill="#2a2420"/>
+    <!-- gövde (hırka) -->
+    <path d="M588 258 q34 -16 66 2 l-4 128 h-60 z" fill="#efe2c8"/>
+    <path d="M590 262 q30 -12 60 0 l-6 124 h-50 z" fill="#e7d4b0"/>
+    <path d="M612 262 l8 40 l8 -40" stroke="#c9b28b" stroke-width="3" fill="none"/>
+    <!-- çocuğun omzuna uzanan kol -->
+    <path d="M598 278 q-40 26 -66 70" stroke="#e1cca4" stroke-width="16" fill="none" stroke-linecap="round"/>
+    <circle cx="530" cy="350" r="9" fill="#c99470"/>
+    <!-- el sallayan kol -->
+    <path d="M648 276 q30 -10 34 -56" stroke="#e1cca4" stroke-width="16" fill="none" stroke-linecap="round"/>
+    <circle cx="683" cy="214" r="10" fill="#c99470"/>
+    <!-- baş ve saç -->
+    <rect x="612" y="234" width="16" height="22" rx="6" fill="#c99470"/>
+    <ellipse cx="620" cy="212" rx="25" ry="28" transform="rotate(-10 620 212)" fill="#d29e7a"/>
+    <path d="M594 214 q-6 -40 28 -44 q30 -2 30 30 q4 26 -8 46 q2 -30 -12 -40 q-20 6 -38 8 z" fill="#5a3826"/>
+    <!-- ışık kenarı -->
+    <path d="M645 200 q6 16 -2 30" stroke="#ffe3b5" stroke-width="3" fill="none" opacity="0.85" stroke-linecap="round"/>
+    <path d="M652 266 l-4 118" stroke="#fff3da" stroke-width="4" opacity="0.6"/>
+  </g>
+
+  <!-- havada sıcak ışık zerreleri -->
+  <g fill="#fff6dc" opacity="0.7">
+    <circle cx="560" cy="160" r="3"/><circle cx="720" cy="210" r="2.5"/><circle cx="600" cy="110" r="2"/>
+    <circle cx="760" cy="150" r="2"/><circle cx="520" cy="200" r="2"/>
+  </g>
+</svg>
