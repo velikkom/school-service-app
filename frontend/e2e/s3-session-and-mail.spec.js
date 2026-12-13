@@ -46,19 +46,28 @@ test("süresi dolan erişim belirteci domain isteğinde BFF ile yenilenir; çık
   // 3) Çıkış: korumalı ekran ve BFF oturumu kapanır.
   await page.goto("/profil");
   await page.locator("#icerik").getByRole("button", { name: "Çıkış yap" }).click();
-  await expect(page).toHaveURL(/\/login/);
+  // Çıkış yapan kullanıcı veli landing sayfasına döner.
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1, name: /servis yolculuğundan haberdar olun/ })).toBeVisible();
   await page.goto("/ogrenciler");
   await expect(page).toHaveURL(/\/login\?from=%2Fogrenciler/);
   expect((await page.request.get("/api/auth/me")).status()).toBe(401);
   expect((await page.request.get("/api/students")).status()).toBe(401);
   await page.goto("/");
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1, name: /servis yolculuğundan haberdar olun/ })).toBeVisible();
 });
 
-test("kök route: oturumsuz giriş sayfasına, oturumlu kullanıcı rolünün ana sayfasına gider", async ({ browser }) => {
+test("kök route: oturumsuz veli landing sayfası, oturumlu kullanıcı rolünün ana sayfasına gider", async ({ browser }) => {
   const seed = loadSeed();
   const anon = await browser.newPage();
   await anon.goto("/");
+  await expect(anon).toHaveURL(/\/$/);
+  await expect(anon.getByRole("heading", { level: 1, name: /servis yolculuğundan haberdar olun/ })).toBeVisible();
+  // /api/auth/me 401 landing'de girişe yönlendirmez; Veli girişi bağlantısı giriş sayfasını açar.
+  await anon.waitForTimeout(2000);
+  await expect(anon).toHaveURL(/\/$/);
+  await anon.getByRole("banner").getByRole("link", { name: "Veli girişi" }).click();
   await expect(anon).toHaveURL(/\/login$/);
   await anon.close();
 
@@ -167,7 +176,8 @@ test("parola sıfırlama: geçerli bağlantıyla yeni parola, yeni parolayla gir
   await expect(page).toHaveURL(/\/seferler/);
   await page.goto("/profil");
   await page.locator("#icerik").getByRole("button", { name: "Çıkış yap" }).click();
-  await expect(page).toHaveURL(/\/login/);
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto("/login");
 
   // Eski parola artık geçmez.
   await page.getByLabel("E-posta").fill(email);

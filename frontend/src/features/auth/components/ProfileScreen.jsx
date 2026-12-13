@@ -65,7 +65,7 @@ function ChangePasswordCard() {
       await authService.changePassword({ currentPassword: values.currentPassword, newPassword: values.newPassword });
       reset();
       toastSuccess("Şifreniz değiştirildi", "Güvenlik için tüm oturumlar kapatıldı; yeni şifrenizle giriş yapın.");
-      setTimeout(() => logout(), 1500);
+      setTimeout(() => logout({ to: "/login" }), 1500);
     } catch (err) {
       if (applyServerFieldErrors(err, setError)) return;
       setError(err?.status === 400 || err?.status === 401 ? "currentPassword" : "root", {

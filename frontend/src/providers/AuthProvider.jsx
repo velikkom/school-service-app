@@ -10,7 +10,8 @@ import { UNAUTHORIZED_EVENT } from "@/lib/http/client";
 const AuthContext = createContext(null);
 
 const PUBLIC_PREFIXES = ["/login", "/kayit-talebi", "/e-posta-dogrula", "/sifremi-unuttum", "/sifre-sifirla"];
-const isPublicPath = (p) => PUBLIC_PREFIXES.some((x) => p === x || p.startsWith(`${x}/`));
+// "/" oturumsuzken herkese açık veli landing sayfasıdır (oturum varsa sunucu /dashboard'a yönlendirir).
+const isPublicPath = (p) => p === "/" || PUBLIC_PREFIXES.some((x) => p === x || p.startsWith(`${x}/`));
 
 /**
  * Oturumdaki kullanıcıyı (GET /api/auth/me) paylaşır. Kullanıcı kimliği değiştiğinde (çıkış, başka
@@ -66,14 +67,17 @@ export default function AuthProvider({ children }) {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, [router, resetSession]);
 
-  const logout = useCallback(async () => {
+  // Çıkış yapan kullanıcı varsayılan olarak herkese açık landing sayfasına (/) döner. Yeniden giriş gerektiren
+  // akışlar (ör. şifre değişikliği) { to: "/login" } verir. onClick olayı argüman olarak gelirse yok sayılır.
+  const logout = useCallback(async (options) => {
+    const to = typeof options?.to === "string" ? options.to : "/";
     try {
       await authService.logout();
     } catch {
       // Çerezler BFF'te her durumda temizlenir.
     }
     resetSession();
-    router.replace("/login");
+    router.replace(to);
     router.refresh();
   }, [resetSession, router]);
 
