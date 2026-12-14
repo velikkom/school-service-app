@@ -1,6 +1,7 @@
 package com.okulservisi.backend.route.repository;
 import com.okulservisi.backend.route.entity.RouteDirection;
 import com.okulservisi.backend.route.entity.Stop;
+import com.okulservisi.backend.route.entity.StopKind;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -18,8 +19,15 @@ public interface StopRepository extends JpaRepository<Stop, Long> {
 
     /** 2026-11-18 (docs/API.md §25): bir yöndeki AKTİF güzergâhların durakları (veli durak seçim listesi). */
     @Query("select s from Stop s join fetch s.route r where r.active = true and r.direction = :direction "
-            + "order by r.name asc, s.sequenceNo asc")
-    List<Stop> findOnActiveRoutesByDirection(@Param("direction") RouteDirection direction);
+            + "and s.kind = :kind order by r.name asc, s.sequenceNo asc")
+    List<Stop> findOnActiveRoutesByDirectionAndKind(@Param("direction") RouteDirection direction,
+            @Param("kind") StopKind kind);
+
+    /** V20: bir güzergâhta verilen adres özetine ait ev durağı (kardeşler aynı durağı paylaşır). */
+    Optional<Stop> findByRouteIdAndKindAndAddressKey(Long routeId, StopKind kind, String addressKey);
+
+    /** V20: yeni ev durağı sona eklenir; saat önerisi için güzergâhın son durağı. */
+    Optional<Stop> findFirstByRouteIdOrderBySequenceNoDesc(Long routeId);
 
     @Query("select s from Stop s join fetch s.route where s.id = :id")
     Optional<Stop> findWithRouteById(@Param("id") Long id);

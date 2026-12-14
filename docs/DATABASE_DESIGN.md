@@ -72,7 +72,10 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
 
 ## Güzergâh / Durak / Atama
 - **route**(id, name, direction CHECK IN ('MORNING','AFTERNOON'), is_active)
-- **stop**(id, route_id FK, name, sequence_no, planned_time) — UNIQUE(route_id, sequence_no)
+- **stop**(id, route_id FK, name, sequence_no, planned_time, kind, address_key NULL, address_text NULL) —
+  UNIQUE(route_id, sequence_no). V20 (2026-12-13): `kind` CHECK IN ('HOME','MANUAL'); HOME = öğrenci adresinden
+  otomatik ev durağı (`address_key` = normalize il|ilçe|mahalle|adres SHA-256, zorunlu), partial UNIQUE
+  (route_id, address_key) WHERE kind='HOME' → kardeşler aynı durağı paylaşır.
 - **student_route_assignment**(id, student_id FK, route_id FK, stop_id FK, direction, valid_from,
   valid_to NULL, created_at)
   - Çakışma kontrolü: aynı student_id+direction için `valid_from/valid_to` aralığı overlap eden ikinci

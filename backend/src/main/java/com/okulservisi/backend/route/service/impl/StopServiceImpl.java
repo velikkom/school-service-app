@@ -12,7 +12,16 @@ import com.okulservisi.backend.route.repository.StopRepository;
 import com.okulservisi.backend.route.repository.StudentRouteAssignmentRepository;
 import com.okulservisi.backend.route.service.RouteService;
 import com.okulservisi.backend.route.service.StopService;
+import com.okulservisi.backend.common.exception.BadRequestException;
+import com.okulservisi.backend.route.dto.response.StopResponse.StopStudentResponse;
+import com.okulservisi.backend.route.entity.StopKind;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,6 +79,7 @@ public class StopServiceImpl implements StopService {
         stop.setName(request.name());
         stop.setSequenceNo(request.sequenceNo());
         stop.setPlannedTime(request.plannedTime());
+        stop.setKind(StopKind.MANUAL);
         return stopRepository.save(stop);
     }
 
@@ -101,6 +111,39 @@ public class StopServiceImpl implements StopService {
             throw new ConflictException("Bu durağa bağlı öğrenci atamaları olduğu için silinemez.");
         }
         stopRepository.delete(stop);
+    }
+
+    @Override
+    @Transactional
+    public List<Stop> reorder(Long routeId, List<Long> stopIds) {
+        assertRouteExists(routeId);
+        List<Stop> stops = stopRepository.findByRouteIdOrderBySequenceNoAsc(routeId);
+        if (stopIds.size() != stops.size() || !new HashSet<>(stopIds).equals(
+                stops.stream().map(Stop::getId).collect(java.util.stream.Collectors.toSet()))) {
+            throw new BadRequestException("stopIds güzergâhın tüm duraklarını tam olarak bir kez içermelidir.");
+        }
+        Map<Long, Stop> byId = new LinkedHashMap<>();
+        stops.forEach(s -> byId.put(s.getId(), s));
+        // UNIQUE(route_id, sequence_no) ertelenebilir değil: önce geçici negatif numaralar, sonra 1..n.
+        for (int i = 0; i < stopIds.size(); i++) {
+            byId.get(stopIds.get(i)).setSequenceNo(-(i + 1));
+        }
+        stopRepository.saveAllAndFlush(stops);
+        for (int i = 0; i < stopIds.size(); i++) {
+            byId.get(stopIds.get(i)).setSequenceNo(i + 1);
+        }
+        stopRepository.saveAllAndFlush(stops);
+        return stopRepository.findByRouteIdOrderBySequenceNoAsc(routeId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, List<StopStudentResponse>> activeStudentsByStop(Long routeId) {
+        Map<Long, List<StopStudentResponse>> result = new LinkedHashMap<>();
+        studentRouteAssignmentRepository.findActiveByRouteOnDate(routeId, LocalDate.now(ZoneId.of("Europe/Istanbul")))
+                .forEach(a -> result.computeIfAbsent(a.getStop().getId(), k -> new ArrayList<>())
+                        .add(new StopStudentResponse(a.getStudent().getId(), a.getStudent().getFullName())));
+        return result;
     }
 
     private void assertRouteExists(Long routeId) {

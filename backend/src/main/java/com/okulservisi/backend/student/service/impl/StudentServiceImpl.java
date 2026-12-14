@@ -5,6 +5,7 @@ import com.okulservisi.backend.common.crypto.SensitiveDataCipher;
 import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
+import com.okulservisi.backend.route.service.HomeStopService;
 import com.okulservisi.backend.school.entity.School;
 import com.okulservisi.backend.school.repository.SchoolRepository;
 import com.okulservisi.backend.student.dto.request.StudentCreateRequest;
@@ -48,6 +49,7 @@ public class StudentServiceImpl implements StudentService {
     private final TokenRevocationService tokenRevocationService;
     private final AuditLogService auditLogService;
     private final SensitiveDataCipher sensitiveDataCipher;
+    private final HomeStopService homeStopService;
 
     @Override
     public Page<Student> list(String q, Long routeId, Boolean isActive, AuthenticatedUser principal, Pageable pageable) {
@@ -82,6 +84,10 @@ public class StudentServiceImpl implements StudentService {
         student.setTcNo(request.tcNo());
         applySchool(student, request.schoolId());
         student.setGrade(request.grade());
+        student.setCity(request.city());
+        student.setDistrict(request.district());
+        student.setNeighborhood(request.neighborhood());
+        student.setAddressLine(request.addressLine());
         student.setActive(true);
         return studentRepository.save(student);
     }
@@ -90,6 +96,7 @@ public class StudentServiceImpl implements StudentService {
     @Transactional
     public Student update(Long id, StudentUpdateRequest request) {
         Student student = getById(id);
+        String previousAddressKey = HomeStopService.hasAddress(student) ? HomeStopService.addressKey(student) : null;
         // D-7: arama kör indeks üzerinden. D-1: çakışmalı öz-kayıtta ADMIN T.C. no'yu düzelterek (veya
         // aynı numarayı başka kayıtta olmadığını teyit ederek) çakışma bayrağını kaldırır.
         if (request.tcNo() != null && (student.isTcConflict() || !request.tcNo().equals(student.getTcNo()))
@@ -104,7 +111,12 @@ public class StudentServiceImpl implements StudentService {
         if (request.schoolId() != null) {
             applySchool(student, request.schoolId());
         }
-        return studentRepository.save(student);
+        Student saved = studentRepository.saveAndFlush(student);
+        // V20: adres değiştiyse öğrenci, güncel ev durağı atamalarında yeni adresin durağına taşınır.
+        if (HomeStopService.hasAddress(saved) && !HomeStopService.addressKey(saved).equals(previousAddressKey)) {
+            homeStopService.relocate(saved);
+        }
+        return saved;
     }
 
     private void applySchool(Student student, Long schoolId) {

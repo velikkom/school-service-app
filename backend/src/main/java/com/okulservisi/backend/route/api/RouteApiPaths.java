@@ -16,8 +16,12 @@ public final class RouteApiPaths {
     // --- StopController: /api/routes/{routeId}/stops ---
     public static final String STOP_BASE = "/api/routes/{routeId}/stops";
     public static final String STOP_BY_ID = "/{stopId}";
+    public static final String STOP_ORDER = "/order";
 
     // --- AssignmentController: /api/assignments ---
     public static final String ASSIGNMENT_BASE = "/api/assignments";
     public static final String ASSIGNMENT_BY_ID = "/{id}";
+    public static final String ASSIGNMENT_BOARD = "/board";
+    public static final String ASSIGNMENT_BULK = "/bulk";
+    public static final String ASSIGNMENT_BULK_REMOVE = "/bulk-remove";
 }

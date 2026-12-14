@@ -11,4 +11,6 @@ export const routesService = {
   createStop: (routeId, body) => http.post(`/routes/${routeId}/stops`, body),
   updateStop: (routeId, stopId, body) => http.patch(`/routes/${routeId}/stops/${stopId}`, body),
   deleteStop: (routeId, stopId) => http.del(`/routes/${routeId}/stops/${stopId}`),
+  /** V20: güzergâhın tüm duraklarının yeni sırası. */
+  reorderStops: (routeId, stopIds) => http.put(`/routes/${routeId}/stops/order`, { stopIds }),
 };

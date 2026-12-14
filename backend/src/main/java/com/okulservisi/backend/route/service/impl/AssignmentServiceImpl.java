@@ -15,6 +15,8 @@ import com.okulservisi.backend.route.repository.RouteRepository;
 import com.okulservisi.backend.route.repository.StopRepository;
 import com.okulservisi.backend.route.repository.StudentRouteAssignmentRepository;
 import com.okulservisi.backend.route.service.AssignmentService;
+import com.okulservisi.backend.route.service.HomeStopService;
+import com.okulservisi.backend.route.entity.StopKind;
 import com.okulservisi.backend.student.entity.Student;
 import com.okulservisi.backend.student.policy.StudentAccessGuard;
 import com.okulservisi.backend.student.policy.StudentScopePolicy;
@@ -55,6 +57,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     private final StopRepository stopRepository;
     private final StudentAccessGuard studentAccessGuard;
     private final StudentScopePolicy studentScopePolicy;
+    private final HomeStopService homeStopService;
 
     @Override
     public Page<StudentRouteAssignment> list(Long studentId, Long routeId, RouteDirection direction,
@@ -86,12 +89,15 @@ public class AssignmentServiceImpl implements AssignmentService {
                 .orElseThrow(() -> new BadRequestException("Belirtilen studentId'ye sahip öğrenci bulunamadı."));
         Route route = routeRepository.findById(request.routeId())
                 .orElseThrow(() -> new BadRequestException("Belirtilen routeId'ye sahip güzergâh bulunamadı."));
-        Stop stop = stopRepository.findByIdAndRouteId(request.stopId(), route.getId())
-                .orElseThrow(() -> new BadRequestException("Belirtilen stopId bu güzergâha ait değil."));
         assertDirectionConsistent(route, request.direction());
         assertValidDateRange(request.validFrom(), request.validTo());
 
         assertNoOverlap(student.getId(), request.direction(), request.validFrom(), request.validTo(), NO_EXCLUSION);
+        // V20: durak verilmezse öğrencinin evi durağıdır (adresten bulunur/oluşturulur, kardeşler paylaşır).
+        Stop stop = request.stopId() == null
+                ? homeStopService.resolveHomeStop(route, student)
+                : stopRepository.findByIdAndRouteId(request.stopId(), route.getId())
+                        .orElseThrow(() -> new BadRequestException("Belirtilen stopId bu güzergâha ait değil."));
 
         StudentRouteAssignment assignment = new StudentRouteAssignment();
         assignment.setStudent(student);
@@ -107,8 +113,9 @@ public class AssignmentServiceImpl implements AssignmentService {
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public StudentRouteAssignment update(Long id, AssignmentUpdateRequest request) {
         StudentRouteAssignment assignment = getById(id);
-        Long previousStopId = assignment.getStop().getId();
-        String previousStopName = assignment.getStop().getName();
+        Stop previousStop = assignment.getStop();
+        Long previousStopId = previousStop.getId();
+        String previousStopName = previousStop.getName();
 
         Route route = assignment.getRoute();
         if (request.routeId() != null && !request.routeId().equals(route.getId())) {
@@ -117,11 +124,17 @@ public class AssignmentServiceImpl implements AssignmentService {
             assignment.setRoute(route);
         }
 
-        if (request.stopId() != null && !request.stopId().equals(assignment.getStop().getId())) {
+        boolean routeChanged = !previousStop.getRoute().getId().equals(route.getId());
+        if (Boolean.TRUE.equals(request.useHomeStop())) {
+            assignment.setStop(homeStopService.resolveHomeStop(route, assignment.getStudent()));
+        } else if (request.stopId() != null && !request.stopId().equals(previousStopId)) {
             Stop stop = stopRepository.findByIdAndRouteId(request.stopId(), route.getId())
                     .orElseThrow(() -> new BadRequestException("Belirtilen stopId bu güzergâha ait değil."));
             assignment.setStop(stop);
-        } else if (request.routeId() != null && !assignment.getStop().getRoute().getId().equals(route.getId())) {
+        } else if (routeChanged && previousStop.getKind() == StopKind.HOME) {
+            // V20: ev durağındaki öğrenci yeni güzergâhta da kendi ev durağına alınır.
+            assignment.setStop(homeStopService.resolveHomeStop(route, assignment.getStudent()));
+        } else if (routeChanged) {
             throw new BadRequestException("Güzergâh değiştirildiğinde geçerli bir stopId belirtilmelidir.");
         }
 
@@ -136,7 +149,10 @@ public class AssignmentServiceImpl implements AssignmentService {
         assignment.setDirection(direction);
         assignment.setValidFrom(validFrom);
         assignment.setValidTo(validTo);
-        StudentRouteAssignment saved = assignmentRepository.save(assignment);
+        StudentRouteAssignment saved = assignmentRepository.saveAndFlush(assignment);
+        if (!previousStopId.equals(saved.getStop().getId())) {
+            homeStopService.releaseIfOrphan(previousStop);
+        }
 
         // 2026-11-18 (docs/API.md §21): seferi etkileyen durak değişikliği → veli + öğrenciye bildirim
         // (aynı transaction; aynı değişiklik tekrar işlenirse event_key sayesinde çoğalmaz).

@@ -117,6 +117,7 @@ class SecurityMigrationUpgradeTest {
         assertThat(jdbc.queryForObject("select token_version from app_user", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from information_schema.columns where table_schema = ? "
                 + "and table_name = 'payment' and column_name = 'cancelled_by_user_id'", Long.class, SCHEMA)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select version from flyway_schema_history where success order by installed_rank desc limit 1", String.class)).isEqualTo("18");
+        // V15–V18 uygulanmış olmalı; sonraki migration'lar (V19+) bu testi kırmasın diye en son sürüm değil V18 aranır.
+        assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where success and version = '18'", Integer.class)).isOne();
     }
 }

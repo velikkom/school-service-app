@@ -29,4 +29,10 @@ public interface StopChangeRequestRepository extends JpaRepository<StopChangeReq
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from StopChangeRequest r where r.id = :id")
     Optional<StopChangeRequest> findByIdForUpdate(@Param("id") Long id);
+
+    /** V20: boşalan ev durağını silmeden önce, ona işaret eden talep kalmadığını doğrulamak için. */
+    boolean existsByRequestedStopId(Long stopId);
+
+    /** Atama panosu: talep sonucu oluşmuş atama silinmez (FK). */
+    boolean existsByResultingAssignmentId(Long assignmentId);
 }

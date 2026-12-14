@@ -14,6 +14,8 @@ import com.okulservisi.backend.route.dto.response.StopOptionResponse;
 import com.okulservisi.backend.route.entity.Route;
 import com.okulservisi.backend.route.entity.RouteDirection;
 import com.okulservisi.backend.route.entity.Stop;
+import com.okulservisi.backend.route.entity.StopKind;
+import com.okulservisi.backend.route.service.HomeStopService;
 import com.okulservisi.backend.route.entity.StopChangeRequest;
 import com.okulservisi.backend.route.entity.StopChangeRequestStatus;
 import com.okulservisi.backend.route.entity.StudentRouteAssignment;
@@ -71,6 +73,7 @@ public class StopChangeRequestServiceImpl implements StopChangeRequestService {
     private final OperationalNotificationService notificationService;
     private final AuditLogService auditLogService;
     private final EntityManager entityManager;
+    private final HomeStopService homeStopService;
 
     @Override
     @Transactional(readOnly = true)
@@ -78,7 +81,8 @@ public class StopChangeRequestServiceImpl implements StopChangeRequestService {
         if (!studentScopePolicy.canAccess(principal, studentId) || !studentRepository.existsById(studentId)) {
             throw NotFoundException.of("Öğrenci", studentId);
         }
-        return stopRepository.findOnActiveRoutesByDirection(direction).stream()
+        // V20: ev durakları başka çocukların adresidir; veliye yalnız ortak (MANUAL) duraklar listelenir.
+        return stopRepository.findOnActiveRoutesByDirectionAndKind(direction, StopKind.MANUAL).stream()
                 .map(stop -> new StopOptionResponse(stop.getId(), stop.getName(), stop.getPlannedTime(),
                         stop.getSequenceNo(), stop.getRoute().getId(), stop.getRoute().getName()))
                 .toList();
@@ -96,6 +100,9 @@ public class StopChangeRequestServiceImpl implements StopChangeRequestService {
         Stop stop = stopRepository.findWithRouteById(request.requestedStopId())
                 .orElseThrow(() -> new BadRequestException("Seçilen durak bulunamadı."));
         assertStopSuitable(stop, request.direction(), BadRequestException::new);
+        if (stop.getKind() == StopKind.HOME) {
+            throw new BadRequestException("Ev durakları talep edilemez; yalnızca ortak duraklardan biri seçilebilir.");
+        }
         if (request.effectiveDate().isBefore(today())) {
             throw new BadRequestException("Yürürlük tarihi bugünden önce olamaz.");
         }
@@ -184,9 +191,11 @@ public class StopChangeRequestServiceImpl implements StopChangeRequestService {
                 throw new ConflictException("Yürürlük döneminde öğrencinin başka bir ataması var (atama çakışması).");
             }
             if (!existing.getValidFrom().isBefore(effective)) {
+                Stop previousStop = existing.getStop();
                 existing.setRoute(stop.getRoute());
                 existing.setStop(stop);
-                resulting = assignmentRepository.save(existing);
+                resulting = assignmentRepository.saveAndFlush(existing);
+                homeStopService.releaseIfOrphan(previousStop);
             } else {
                 existing.setValidTo(effective.minusDays(1));
                 assignmentRepository.saveAndFlush(existing);

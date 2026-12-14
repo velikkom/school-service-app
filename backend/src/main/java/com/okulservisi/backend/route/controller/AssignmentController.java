@@ -39,6 +39,30 @@ public class AssignmentController {
 
     private final AssignmentService assignmentService;
     private final AssignmentMapper assignmentMapper;
+    private final com.okulservisi.backend.route.service.AssignmentBoardService boardService;
+
+    /** 2026-12-14 atama panosu: tüm aktif öğrenciler, adres ve bu yön+tarihteki güzergâhları (mahalleye göre sıralı). */
+    @GetMapping(RouteApiPaths.ASSIGNMENT_BOARD)
+    @AdminOnly
+    public java.util.List<com.okulservisi.backend.route.dto.response.AssignmentBoardRow> board(
+            @RequestParam RouteDirection direction,
+            @RequestParam(required = false) java.time.LocalDate date) {
+        return boardService.board(direction, date != null ? date : java.time.LocalDate.now(java.time.ZoneId.of("Europe/Istanbul")));
+    }
+
+    @PostMapping(RouteApiPaths.ASSIGNMENT_BULK)
+    @AdminOnly
+    public com.okulservisi.backend.route.dto.response.AssignmentBulkResponse bulkAssign(
+            @Valid @RequestBody com.okulservisi.backend.route.dto.request.AssignmentBulkRequest request) {
+        return boardService.assign(request);
+    }
+
+    @PostMapping(RouteApiPaths.ASSIGNMENT_BULK_REMOVE)
+    @AdminOnly
+    public com.okulservisi.backend.route.dto.response.AssignmentBulkResponse bulkRemove(
+            @Valid @RequestBody com.okulservisi.backend.route.dto.request.AssignmentBulkRemoveRequest request) {
+        return boardService.remove(request);
+    }
 
     @GetMapping
     @AdminParentOrStudent

@@ -3,6 +3,8 @@ package com.okulservisi.backend.route.controller;
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
 import com.okulservisi.backend.route.api.RouteApiPaths;
 import com.okulservisi.backend.route.dto.request.StopCreateRequest;
+import com.okulservisi.backend.route.dto.request.StopOrderRequest;
+import org.springframework.web.bind.annotation.PutMapping;
 import com.okulservisi.backend.route.dto.response.StopResponse;
 import com.okulservisi.backend.route.dto.request.StopUpdateRequest;
 import com.okulservisi.backend.route.mapper.StopMapper;
@@ -41,7 +43,17 @@ public class StopController {
     @GetMapping
     @AdminDriverOrHostess
     public List<StopResponse> list(@PathVariable Long routeId, @AuthenticationPrincipal AuthenticatedUser principal) {
-        return stopService.listByRoute(routeId, principal).stream().map(stopMapper::toResponse).toList();
+        List<com.okulservisi.backend.route.entity.Stop> stops = stopService.listByRoute(routeId, principal);
+        var students = stopService.activeStudentsByStop(routeId);
+        return stops.stream().map(s -> stopMapper.toResponse(s, students.getOrDefault(s.getId(), List.of()))).toList();
+    }
+
+    /** V20: durakların yeni sırası (ADMIN). */
+    @PutMapping(RouteApiPaths.STOP_ORDER)
+    public List<StopResponse> reorder(@PathVariable Long routeId, @Valid @RequestBody StopOrderRequest request) {
+        var students = stopService.activeStudentsByStop(routeId);
+        return stopService.reorder(routeId, request.stopIds()).stream()
+                .map(s -> stopMapper.toResponse(s, students.getOrDefault(s.getId(), List.of()))).toList();
     }
 
     @GetMapping(RouteApiPaths.STOP_BY_ID)

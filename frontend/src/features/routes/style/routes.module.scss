@@ -28,6 +28,16 @@
   overflow-wrap: anywhere;
 }
 
+.homeTag {
+  color: var(--ink-muted, inherit);
+  font-size: var(--fs-xs);
+}
+
+.students {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
 .seq {
   @include mono;
   display: inline-grid;
