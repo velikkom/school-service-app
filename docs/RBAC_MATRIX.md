@@ -44,6 +44,7 @@ Durum kodları: ✅ izinli (tam) · 🟡 izinli (sadece kendi/atanmış kapsam) 
 | /api/parents/** (CRUD, öğrenci bağlama) | ✅ | ❌ | ❌ | 🟡 (kendi profili, salt okunur) | ❌ |
 | /api/vehicles/** | ✅ | 🟡 (kendi atanmış aracı, salt okunur) | ❌ | ❌ | ❌ |
 | /api/drivers/**, /api/hostesses/** (CRUD) | ✅ | 🟡 (kendi profili, salt okunur) | 🟡 (kendi profili, salt okunur) | ❌ | ❌ |
+| GET/PUT /api/drivers/{id}/vehicles (şoförün sabit araçları — 2026-12-13) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | /api/routes/** | ✅ | 🟡 (kendi atanmış güzergâh, salt okunur — `GET` liste/detay) | 🟡 (kendi atanmış güzergâh, salt okunur — `GET` liste/detay) | ❌ | ❌ |
 | /api/routes/{id}/stops/** (durak CRUD) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | GET /api/routes/{id}/stops, GET /api/routes/{id}/stops/{stopId} (durak liste/detay) | ✅ | 🟡 (kendi atanmış güzergâhın durakları, salt okunur) | 🟡 (kendi atanmış güzergâhın durakları, salt okunur) | ❌ | ❌ |

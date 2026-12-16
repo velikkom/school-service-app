@@ -66,7 +66,12 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
   created_at) — UNIQUE(parent_id, student_id)
 
 ## Araç / Personel
-- **vehicle**(id, plate UNIQUE(normalized upper/no-space), capacity, model, is_active)
+- **vehicle**(id, plate UNIQUE(normalized upper/no-space), capacity, model, is_active, ownership_type, assigned_driver_id
+  FK→driver NULL ON DELETE SET NULL) — V21 (2026-12-13): `ownership_type` ∈ {COMPANY, RENTED_WITH_DRIVER} (varsayılan
+  COMPANY). `assigned_driver_id` sabit şoför; genel olarak unique DEĞİL (şirket şoförüne birden çok araç).
+  CHECK: kiralık araçta `assigned_driver_id` NOT NULL; kısmi UNIQUE `uq_vehicle_rented_driver` (kiralık araçlarda şoför
+  tekil). "Kiralık aracın şoförünün başka aracı olamaz" kuralı uygulama katmanındadır; seferde yedek şoför serbesttir. Seferdeki eşleşme
+  `trip.driver_id`'dir.
 - **driver**(id, user_id FK UNIQUE, license_no, is_active)
 - **hostess**(id, user_id FK UNIQUE, is_active)
 

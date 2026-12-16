@@ -8,4 +8,7 @@ export const driversService = {
   me: () => http.get("/drivers/me"),
   create: (body) => http.post("/drivers", body),
   update: (id, body) => http.patch(`/drivers/${id}`, body),
+  /** Sabit araçlar: GET liste, PUT tam değiştir ({ vehicleIds }). */
+  vehicles: (id) => http.get(`/drivers/${id}/vehicles`),
+  setVehicles: (id, vehicleIds) => http.put(`/drivers/${id}/vehicles`, { vehicleIds }),
 };

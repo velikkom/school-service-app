@@ -5,6 +5,7 @@ import com.okulservisi.backend.common.web.PageResponse;
 import com.okulservisi.backend.common.web.SortAllowlist;
 import com.okulservisi.backend.driver.api.DriverApiPaths;
 import com.okulservisi.backend.driver.dto.request.DriverCreateRequest;
+import com.okulservisi.backend.driver.dto.request.DriverVehiclesRequest;
 import com.okulservisi.backend.driver.dto.response.DriverResponse;
 import com.okulservisi.backend.driver.dto.request.DriverUpdateRequest;
 import com.okulservisi.backend.driver.entity.Driver;
@@ -12,7 +13,11 @@ import com.okulservisi.backend.driver.mapper.DriverMapper;
 import com.okulservisi.backend.driver.service.DriverService;
 import com.okulservisi.backend.security.annotation.AdminOnly;
 import com.okulservisi.backend.security.annotation.DriverOnly;
+import com.okulservisi.backend.vehicle.dto.response.VehicleResponse;
+import com.okulservisi.backend.vehicle.mapper.VehicleMapper;
+import com.okulservisi.backend.vehicle.service.VehicleService;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -23,6 +28,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -38,6 +44,8 @@ public class DriverController {
 
     private final DriverService driverService;
     private final DriverMapper driverMapper;
+    private final VehicleService vehicleService;
+    private final VehicleMapper vehicleMapper;
 
     @GetMapping
     @AdminOnly
@@ -73,5 +81,19 @@ public class DriverController {
     @AdminOnly
     public ResponseEntity<DriverResponse> update(@PathVariable Long id, @Valid @RequestBody DriverUpdateRequest request) {
         return ResponseEntity.ok(driverMapper.toResponse(driverService.update(id, request)));
+    }
+
+    /** {@code GET /api/drivers/{id}/vehicles} (ADMIN) — şoförün sabit araçları. */
+    @GetMapping(DriverApiPaths.VEHICLES)
+    @AdminOnly
+    public List<VehicleResponse> vehicles(@PathVariable Long id) {
+        return vehicleService.listAssignedToDriver(id).stream().map(vehicleMapper::toResponse).toList();
+    }
+
+    /** {@code PUT /api/drivers/{id}/vehicles} (ADMIN) — şoförün sabit araç kümesini tamamen değiştirir. */
+    @PutMapping(DriverApiPaths.VEHICLES)
+    @AdminOnly
+    public List<VehicleResponse> replaceVehicles(@PathVariable Long id, @Valid @RequestBody DriverVehiclesRequest request) {
+        return vehicleService.replaceDriverVehicles(id, request.vehicleIds()).stream().map(vehicleMapper::toResponse).toList();
     }
 }

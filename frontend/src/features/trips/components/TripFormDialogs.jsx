@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { useController, useForm } from "react-hook-form";
+import { useController, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Dropdown } from "primereact/dropdown";
 import { InputText } from "primereact/inputtext";
@@ -20,7 +20,7 @@ import { useCreateTrip, useUpdateTrip } from "@/features/trips/action/useTripAct
 const NO_HOSTESS = "";
 
 /** Seçim alanı (Dropdown) — RHF denetimli, `Field` ile etiketli. */
-function SelectField({ control, name, label, options, required, error, placeholder = "Seçin", help, full, filter }) {
+function SelectField({ control, name, label, options, required, error, placeholder = "Seçin", help, full, filter, onValueChange }) {
   const id = useId();
   const { field } = useController({ name, control });
   return (
@@ -28,7 +28,10 @@ function SelectField({ control, name, label, options, required, error, placehold
       <Dropdown
         inputId={id}
         value={field.value ?? ""}
-        onChange={(e) => field.onChange(e.value ?? "")}
+        onChange={(e) => {
+          onValueChange?.(e.value ?? "", field.value ?? "");
+          field.onChange(e.value ?? "");
+        }}
         onBlur={field.onBlur}
         options={options}
         placeholder={placeholder}
@@ -50,7 +53,12 @@ function useOptions(lookups, trip) {
       label: `${r.name} · ${labelOf("direction", r.direction).short}`,
       direction: r.direction,
     }));
-    const vehicles = data.vehicles.map((v) => ({ value: String(v.id), label: `${v.plate} · ${v.capacity} kişi` }));
+    const vehicles = data.vehicles.map((v) => ({
+      value: String(v.id),
+      label: `${v.plate} · ${v.capacity} kişi`,
+      assignedDriverId: v.assignedDriverId != null ? String(v.assignedDriverId) : "",
+      rented: v.ownershipType === "RENTED_WITH_DRIVER",
+    }));
     const drivers = data.drivers.map((d) => ({ value: String(d.value), label: d.label }));
     const hostesses = data.hostesses.map((h) => ({ value: String(h.value), label: h.label }));
     // Düzenlemede mevcut atama pasif/listede yoksa adıyla göster.
@@ -67,6 +75,41 @@ function useOptions(lookups, trip) {
     }
     return { routes, vehicles, drivers, hostesses: [{ value: NO_HOSTESS, label: "Hostes yok" }, ...hostesses] };
   }, [lookups, trip]);
+}
+
+/**
+ * Araç–şoför bağı: şirket aracında sabit şoför önerilir (boşsa ya da önceki aracın önerisiyse değişir, elle seçilmiş
+ * farklı şoföre dokunulmaz); şoförüyle kiralık araç seçilince şoförü her zaman gelir ama o sefer için değiştirilebilir
+ * (şoför gelemezse yedek yazılır); kiralık araca bağlı şoför seçilince aracı da seçilir.
+ */
+function useCrewBinding({ control, options, getValues, setValue }) {
+  const [vehicleId, driverId] = useWatch({ control, name: ["vehicleId", "driverId"] });
+  const byId = (id) => options.vehicles.find((o) => o.value === id);
+  const current = byId(vehicleId);
+
+  const onVehicleChange = (next, prev) => {
+    const nextV = byId(next);
+    const prevV = byId(prev);
+    if (!nextV?.assignedDriverId || !options.drivers.some((o) => o.value === nextV.assignedDriverId)) return;
+    const driver = getValues("driverId");
+    if (nextV.rented || !driver || driver === prevV?.assignedDriverId) {
+      setValue("driverId", nextV.assignedDriverId, { shouldValidate: Boolean(driver) });
+    }
+  };
+  const onDriverChange = (next) => {
+    const rentedVehicle = options.vehicles.find((o) => o.rented && o.assignedDriverId === next);
+    if (rentedVehicle && getValues("vehicleId") !== rentedVehicle.value) {
+      setValue("vehicleId", rentedVehicle.value, { shouldValidate: true });
+    }
+  };
+  const ownName = current?.rented ? options.drivers.find((o) => o.value === current.assignedDriverId)?.label : null;
+  const substitute = Boolean(current?.rented && driverId && driverId !== current.assignedDriverId);
+  const driverHelp = substitute
+    ? `Yedek şoför: kiralık aracın kendi şoförü ${ownName ?? "başka biri"}; değişiklik yalnız bu sefer içindir.`
+    : current?.rented
+      ? "Şoförüyle kiralık araç: şoför araçla gelir. Gelemezse bu sefer için başka şoför seçebilirsiniz."
+      : "Aracın sabit şoförü varsa otomatik gelir; değiştirebilirsiniz.";
+  return { onVehicleChange, onDriverChange, driverHelp };
 }
 
 function ConflictNotice({ error }) {
@@ -89,6 +132,8 @@ export function TripCreateDialog({ visible, onHide, onCreated, defaultDate }) {
     register,
     handleSubmit,
     setError,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(tripCreateSchema),
@@ -101,6 +146,8 @@ export function TripCreateDialog({ visible, onHide, onCreated, defaultDate }) {
       hostessId: NO_HOSTESS,
     },
   });
+
+  const crew = useCrewBinding({ control, options, getValues, setValue });
 
   const submit = handleSubmit(async (v) => {
     setServerError(null);
@@ -156,8 +203,27 @@ export function TripCreateDialog({ visible, onHide, onCreated, defaultDate }) {
           error={errors.routeId?.message}
           help="Yön güzergâhtan gelir; yolcu listesi bu güzergâhın atamalarıdır."
         />
-        <SelectField control={control} name="vehicleId" label="Araç" required filter options={options.vehicles} error={errors.vehicleId?.message} />
-        <SelectField control={control} name="driverId" label="Şoför" required filter options={options.drivers} error={errors.driverId?.message} />
+        <SelectField
+          control={control}
+          name="vehicleId"
+          label="Araç"
+          required
+          filter
+          options={options.vehicles}
+          error={errors.vehicleId?.message}
+          onValueChange={crew.onVehicleChange}
+        />
+        <SelectField
+          control={control}
+          name="driverId"
+          label="Şoför"
+          required
+          filter
+          options={options.drivers}
+          error={errors.driverId?.message}
+          help={crew.driverHelp}
+          onValueChange={crew.onDriverChange}
+        />
         <SelectField control={control} name="hostessId" label="Hostes" options={options.hostesses} placeholder="Hostes yok" error={errors.hostessId?.message} />
       </FormGrid>
     </AppDialog>
@@ -175,6 +241,8 @@ export function TripEditDialog({ trip, visible, onHide }) {
     register,
     handleSubmit,
     setError,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(tripEditSchema),
@@ -185,6 +253,8 @@ export function TripEditDialog({ trip, visible, onHide }) {
       hostessId: trip.hostessId ? String(trip.hostessId) : NO_HOSTESS,
     },
   });
+
+  const crew = useCrewBinding({ control, options, getValues, setValue });
 
   const submit = handleSubmit(async (v) => {
     setServerError(null);
@@ -226,8 +296,27 @@ export function TripEditDialog({ trip, visible, onHide }) {
         <Field label="Planlanan çıkış" error={errors.plannedStartTime?.message} help="Değişirse yolcular ve velileri bilgilendirilir">
           <InputText type="time" {...register("plannedStartTime")} />
         </Field>
-        <SelectField control={control} name="vehicleId" label="Araç" required filter options={options.vehicles} error={errors.vehicleId?.message} />
-        <SelectField control={control} name="driverId" label="Şoför" required filter options={options.drivers} error={errors.driverId?.message} />
+        <SelectField
+          control={control}
+          name="vehicleId"
+          label="Araç"
+          required
+          filter
+          options={options.vehicles}
+          error={errors.vehicleId?.message}
+          onValueChange={crew.onVehicleChange}
+        />
+        <SelectField
+          control={control}
+          name="driverId"
+          label="Şoför"
+          required
+          filter
+          options={options.drivers}
+          error={errors.driverId?.message}
+          help={crew.driverHelp}
+          onValueChange={crew.onDriverChange}
+        />
         <SelectField control={control} name="hostessId" label="Hostes" options={options.hostesses} placeholder="Hostes yok" error={errors.hostessId?.message} />
       </FormGrid>
       <Notice tone="info">

@@ -109,13 +109,13 @@ class VehicleControllerTest extends AbstractIntegrationTest {
     void createVehicle_withDuplicatePlateDifferentFormatting_returns409() {
         User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
         String suffix = String.valueOf(System.nanoTime() % 1_000_000L);
-        VehicleCreateRequest first = new VehicleCreateRequest("34 AB " + suffix, 20, "Mercedes");
+        VehicleCreateRequest first = new VehicleCreateRequest("34 AB " + suffix, 20, "Mercedes", null, null);
         ResponseEntity<VehicleResponse> firstResponse = restTemplate().exchange(
                 "/api/vehicles", HttpMethod.POST, new HttpEntity<>(first, authHeaderFor(admin)), VehicleResponse.class);
         assertThat(firstResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(firstResponse.getBody().plate()).isEqualTo("34AB" + suffix);
 
-        VehicleCreateRequest duplicateDifferentFormatting = new VehicleCreateRequest("34ab" + suffix, 16, "Ford");
+        VehicleCreateRequest duplicateDifferentFormatting = new VehicleCreateRequest("34ab" + suffix, 16, "Ford", null, null);
         ResponseEntity<ApiError> duplicateResponse = restTemplate().exchange(
                 "/api/vehicles", HttpMethod.POST, new HttpEntity<>(duplicateDifferentFormatting, authHeaderFor(admin)), ApiError.class);
 
@@ -128,7 +128,7 @@ class VehicleControllerTest extends AbstractIntegrationTest {
     @Test
     void createVehicle_withNonPositiveCapacity_returns400() {
         User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
-        VehicleCreateRequest zeroCapacity = new VehicleCreateRequest("06 XY " + UUID.randomUUID().toString().substring(0, 4), 0, null);
+        VehicleCreateRequest zeroCapacity = new VehicleCreateRequest("06 XY " + UUID.randomUUID().toString().substring(0, 4), 0, null, null, null);
 
         ResponseEntity<ApiError> response = restTemplate().exchange(
                 "/api/vehicles", HttpMethod.POST, new HttpEntity<>(zeroCapacity, authHeaderFor(admin)), ApiError.class);
@@ -221,7 +221,7 @@ class VehicleControllerTest extends AbstractIntegrationTest {
         String suffix = String.valueOf(100 + new java.util.Random().nextInt(900));
         String letters = "Q" + UUID.randomUUID().toString().replaceAll("[^A-Za-z]", "").toUpperCase().substring(0, 2);
         restTemplate().exchange("/api/vehicles", HttpMethod.POST,
-                new HttpEntity<>(new VehicleCreateRequest("41 " + letters + " " + suffix, 12, "Arama Testi"), authHeaderFor(admin)),
+                new HttpEntity<>(new VehicleCreateRequest("41 " + letters + " " + suffix, 12, "Arama Testi", null, null), authHeaderFor(admin)),
                 VehicleResponse.class);
 
         ResponseEntity<tools.jackson.databind.JsonNode> res = restTemplate().exchange(

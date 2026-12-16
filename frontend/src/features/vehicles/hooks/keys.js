@@ -4,4 +4,5 @@ export const vehicleKeys = {
   detail: () => ["vehicles", "detail"],
 };
 
-export const VEHICLE_INVALIDATE = [["vehicles"], ["lookup", "vehicles"]];
+/** Araç değişince sefer formunun seçim listeleri (sabit şoför önerisi dahil) de tazelenir. */
+export const VEHICLE_INVALIDATE = [["vehicles"], ["lookup", "vehicles"], ["trips", "lookups"]];

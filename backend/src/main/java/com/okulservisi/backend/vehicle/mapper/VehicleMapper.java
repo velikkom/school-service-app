@@ -13,6 +13,9 @@ import org.mapstruct.NullValuePropertyMappingStrategy;
 public interface VehicleMapper {
 
     @Mapping(target = "isActive", source = "active")
+    @Mapping(
+            target = "assignedDriverId",
+            expression = "java(vehicle.getAssignedDriver() == null ? null : vehicle.getAssignedDriver().getId())")
     VehicleResponse toResponse(Vehicle vehicle);
 
     /**
@@ -23,5 +26,7 @@ public interface VehicleMapper {
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "plate", ignore = true)
     @Mapping(target = "active", source = "isActive")
+    @Mapping(target = "assignedDriver", ignore = true)
+    @Mapping(target = "ownershipType", ignore = true)
     void updateFromRequest(@MappingTarget Vehicle vehicle, VehicleUpdateRequest request);
 }
