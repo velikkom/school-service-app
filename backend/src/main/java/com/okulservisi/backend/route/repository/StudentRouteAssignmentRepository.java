@@ -70,4 +70,24 @@ public interface StudentRouteAssignmentRepository extends JpaRepository<StudentR
             + "and a.validFrom <= :date and coalesce(a.validTo, {d '9999-12-31'}) >= :date")
     boolean isOnRoster(@Param("studentId") Long studentId, @Param("routeId") Long routeId,
             @Param("direction") RouteDirection direction, @Param("date") LocalDate date);
+
+    /** V20: adresi değişen öğrencinin bugün veya sonrasında geçerli, ev durağına bağlı atamaları. */
+    @Query("select a from StudentRouteAssignment a join fetch a.stop s join fetch a.route "
+            + "where a.student.id = :studentId and s.kind = com.okulservisi.backend.route.entity.StopKind.HOME "
+            + "and coalesce(a.validTo, {d '9999-12-31'}) >= :date")
+    List<StudentRouteAssignment> findCurrentHomeAssignmentsOfStudent(@Param("studentId") Long studentId,
+            @Param("date") LocalDate date);
+
+    /** V20: güzergâh durak listesinde her durağın o gün aktif öğrencileri. */
+    @Query("select a from StudentRouteAssignment a join fetch a.student "
+            + "where a.route.id = :routeId and a.validFrom <= :date "
+            + "and coalesce(a.validTo, {d '9999-12-31'}) >= :date order by a.student.fullName asc")
+    List<StudentRouteAssignment> findActiveByRouteOnDate(@Param("routeId") Long routeId, @Param("date") LocalDate date);
+
+    /** Atama panosu: bir yönde verilen tarihte aktif tüm atamalar (güzergâh + durak ile). */
+    @Query("select a from StudentRouteAssignment a join fetch a.route join fetch a.stop "
+            + "where a.direction = :direction and a.validFrom <= :date "
+            + "and coalesce(a.validTo, {d '9999-12-31'}) >= :date")
+    List<StudentRouteAssignment> findActiveByDirectionOnDate(@Param("direction") RouteDirection direction,
+            @Param("date") LocalDate date);
 }

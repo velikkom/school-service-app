@@ -1,0 +1,254 @@
+@use "tokens" as *;
+
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--s4);
+  align-items: start;
+
+  @include below-wide {
+    grid-template-columns: 1fr;
+  }
+}
+
+.main {
+  @include card;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4);
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+
+.search {
+  position: relative;
+  flex: 1 1 220px;
+
+  i {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--ink-3);
+  }
+
+  input {
+    width: 100%;
+    padding-left: 36px;
+  }
+}
+
+.selectionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px dashed var(--line-strong);
+  color: var(--ink-2);
+
+  &.active {
+    background: var(--brand-soft);
+    border: 1px solid var(--brand);
+    color: var(--ink);
+  }
+}
+
+.skipped {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.table {
+  :global(.p-rowgroup-header) td {
+    background: var(--surface-2);
+    padding-block: var(--s2);
+  }
+}
+
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.groupTitle {
+  font-weight: 800;
+}
+
+.groupCount {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.handle {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-md);
+  color: var(--ink-3);
+  cursor: grab;
+
+  &:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+
+  &[draggable="false"] {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+
+  @include mobile {
+    display: none;
+  }
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+
+  span {
+    color: var(--ink-3);
+    font-size: var(--fs-sm);
+  }
+}
+
+.noAddress {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+
+.routeTag,
+.unassignedTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.routeTag {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+.unassignedTag {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border: 1px solid var(--warn-line);
+}
+
+.side {
+  position: sticky;
+  top: var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+
+  @include below-wide {
+    position: static;
+  }
+}
+
+.sideTitle {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 800;
+}
+
+.sideHint {
+  margin: 0 0 var(--s2);
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.routeCard {
+  @include card;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "name count"
+    "hint count";
+  align-items: center;
+  gap: 2px var(--s3);
+  width: 100%;
+  padding: var(--s3) var(--s4);
+  border: 2px solid transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &:hover {
+    border-color: var(--line-strong);
+  }
+
+  &.current {
+    border-color: var(--brand);
+  }
+
+  &.over {
+    border-color: var(--brand);
+    border-style: dashed;
+    background: var(--brand-soft);
+    transform: scale(1.02);
+  }
+
+  @include reduced-motion {
+    transition: none;
+
+    &.over {
+      transform: none;
+    }
+  }
+}
+
+.unassignedCard {
+  background: var(--surface-2);
+}
+
+.cardName {
+  grid-area: name;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.cardHint {
+  grid-area: hint;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+
+.cardCount {
+  grid-area: count;
+  @include mono;
+  font-size: var(--fs-xl);
+  font-weight: 800;
+}

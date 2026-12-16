@@ -3,6 +3,8 @@ package com.okulservisi.backend.route.entity;
 import com.okulservisi.backend.common.entity.BaseAuditable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -41,4 +43,17 @@ public class Stop extends BaseAuditable {
 
     @Column(name = "planned_time", nullable = false)
     private LocalTime plannedTime;
+
+    /** V20: ev durağı mı (öğrenci adresinden otomatik) yoksa elle açılmış ortak durak mı. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "kind", nullable = false)
+    private StopKind kind = StopKind.MANUAL;
+
+    /** V20: HOME durakta normalize adresin SHA-256 özeti; aynı güzergâhta aynı adres tek durak olur. */
+    @Column(name = "address_key")
+    private String addressKey;
+
+    /** V20: HOME durakta adresin okunur kopyası (şoför/hostes yolcu listesi için). */
+    @Column(name = "address_text")
+    private String addressText;
 }

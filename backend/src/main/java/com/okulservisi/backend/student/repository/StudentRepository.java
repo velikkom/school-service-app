@@ -31,4 +31,8 @@ public interface StudentRepository extends JpaRepository<Student, Long>, JpaSpec
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Student s where s.id = :id")
     Optional<Student> findByIdForUpdate(@Param("id") Long id);
+
+    /** Atama panosu: tüm aktif öğrenciler (okul ilişkisiyle). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "school")
+    java.util.List<Student> findByActiveTrue();
 }

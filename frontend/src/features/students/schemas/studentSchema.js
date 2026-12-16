@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { phoneSchema } from "@/lib/formatting/phone";
 
-/** StudentCreate/UpdateRequest (API ref §4.4): fullName*, birthDate*, tcNo? (11 hane), schoolId?, grade?. */
+/** StudentCreate/UpdateRequest (API ref §4.4): fullName*, birthDate*, tcNo? (11 hane), schoolId?, grade?,
+ * V20: city?, district?, neighborhood?, addressLine? — ev adresi öğrencinin servis durağıdır. */
 export const studentSchema = z.object({
   fullName: z.string().trim().min(1, "Ad soyad zorunludur.").max(150, "Ad soyad en fazla 150 karakter olabilir."),
   birthDate: z
@@ -15,9 +16,23 @@ export const studentSchema = z.object({
     .refine((v) => v === "" || /^\d{11}$/.test(v), "T.C. kimlik numarası 11 haneli olmalıdır."),
   schoolId: z.string(),
   grade: z.string().trim().max(50, "Sınıf en fazla 50 karakter olabilir."),
+  city: z.string().trim().max(100, "İl en fazla 100 karakter olabilir.").optional(),
+  district: z.string().trim().max(100, "İlçe en fazla 100 karakter olabilir.").optional(),
+  neighborhood: z.string().trim().max(100, "Mahalle en fazla 100 karakter olabilir.").optional(),
+  addressLine: z.string().trim().max(300, "Adres en fazla 300 karakter olabilir.").optional(),
 });
 
-export const STUDENT_DEFAULTS = { fullName: "", birthDate: "", tcNo: "", schoolId: "", grade: "" };
+export const STUDENT_DEFAULTS = {
+  fullName: "",
+  birthDate: "",
+  tcNo: "",
+  schoolId: "",
+  grade: "",
+  city: "",
+  district: "",
+  neighborhood: "",
+  addressLine: "",
+};
 
 export function studentToForm(s) {
   if (!s) return STUDENT_DEFAULTS;
@@ -27,6 +42,10 @@ export function studentToForm(s) {
     tcNo: s.tcNo ?? "",
     schoolId: s.schoolId != null ? String(s.schoolId) : "",
     grade: s.grade ?? "",
+    city: s.city ?? "",
+    district: s.district ?? "",
+    neighborhood: s.neighborhood ?? "",
+    addressLine: s.addressLine ?? "",
   };
 }
 
@@ -37,6 +56,11 @@ export function studentToBody(v) {
     tcNo: v.tcNo || undefined,
     schoolId: v.schoolId ? Number(v.schoolId) : undefined,
     grade: v.grade || undefined,
+    // Boş adres alanı gönderilmez (PATCH: null = değişmez).
+    city: v.city?.trim() || undefined,
+    district: v.district?.trim() || undefined,
+    neighborhood: v.neighborhood?.trim() || undefined,
+    addressLine: v.addressLine?.trim() || undefined,
   };
 }
 

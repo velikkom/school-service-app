@@ -7,4 +7,8 @@ export const assignmentsService = {
   get: (id) => http.get(`/assignments/${id}`),
   create: (body) => http.post("/assignments", body),
   update: (id, body) => http.patch(`/assignments/${id}`, body),
+  /** 2026-12-14 atama panosu: tüm aktif öğrenciler + bu yön/tarihteki güzergâhları (düz dizi). */
+  board: (params) => http.get(`/assignments/board${qs(params)}`),
+  bulk: (body) => http.post("/assignments/bulk", body),
+  bulkRemove: (body) => http.post("/assignments/bulk-remove", body),
 };

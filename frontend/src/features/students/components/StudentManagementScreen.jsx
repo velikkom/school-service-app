@@ -188,6 +188,18 @@ export function StudentForm({ record, editId, onHide }) {
         <Field label="Sınıf" error={errors.grade?.message}>
           <InputText placeholder="Örn. 4-B" {...register("grade")} />
         </Field>
+        <Field label="Ev adresi" error={errors.addressLine?.message} full help="Öğrencinin evi servis durağıdır: güzergâha atanınca bu adresten durak oluşur.">
+          <InputText placeholder="Sokak, bina no, daire" {...register("addressLine")} />
+        </Field>
+        <Field label="Mahalle" error={errors.neighborhood?.message}>
+          <InputText {...register("neighborhood")} />
+        </Field>
+        <Field label="İlçe" error={errors.district?.message}>
+          <InputText {...register("district")} />
+        </Field>
+        <Field label="İl" error={errors.city?.message}>
+          <InputText {...register("city")} />
+        </Field>
       </FormGrid>
     </AppDialog>
   );

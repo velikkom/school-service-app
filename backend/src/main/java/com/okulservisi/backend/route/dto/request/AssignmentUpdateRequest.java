@@ -9,5 +9,12 @@ public record AssignmentUpdateRequest(
         Long stopId,
         RouteDirection direction,
         LocalDate validFrom,
-        LocalDate validTo) {
+        LocalDate validTo,
+        /** V20: {@code true} → öğrenci (seçili/yeni) güzergâhta ev durağına alınır; {@code stopId} yok sayılır. */
+        Boolean useHomeStop) {
+
+    public AssignmentUpdateRequest(Long routeId, Long stopId, RouteDirection direction, LocalDate validFrom,
+            LocalDate validTo) {
+        this(routeId, stopId, direction, validFrom, validTo, null);
+    }
 }

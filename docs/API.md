@@ -143,6 +143,9 @@ kanıtlandı — bkz. docs/TEST_PLAN.md "Sprint 1 — backend atomiklik" ve docs
 - `GET /api/students` (ADMIN: tümü; PARENT: sadece bağlı çocukları; STUDENT: sadece kendisi) — filtre:
   `q`, `routeId`, `isActive`
 - `GET /api/students/{id}` — nesne bazlı kontrol
+- 2026-12-13 (V20): `POST`/`PATCH` ek opsiyonel adres alanları `city`, `district`, `neighborhood` (≤100),
+  `addressLine` (≤300). Adres öğrencinin ev durağıdır (§7); `PATCH` ile adres değişirse öğrencinin bugün ve sonrası
+  geçerli ev durağı atamaları yeni adresin durağına taşınır, boşalan eski ev durağı silinir.
 - `POST /api/students` (ADMIN) — `fullName`, `birthDate`, `tcNo` (opsiyonel, config ile zorunlu olabilir),
   `schoolId` (opsiyonel — §20'deki `school` listesinden seçilir; geçersiz/yok bir id `400` döner),
   `grade`. 2026-11-04'ten önce bu alan serbest metin `schoolName` idi (ADMIN formu dropdown'a
@@ -209,10 +212,34 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
   sadece kendi atandığı route'u VE o route'un duraklarını salt-okunur görür (bir route'un "atanmış"
   sayılması: o personelin en az bir `Trip`'inin bu route'u kullanması). Kapsam dışı erişim 404 döner
   (403 değil). (2026-10-24: Stop GET'leri DRIVER/HOSTESS'e açıldı, bkz. değişiklik günlüğü.)
+- 2026-12-13 (V20) — **öğrencinin evi kendi durağıdır.** `StopResponse` ek alanlar: `kind` (`HOME` = öğrenci
+  adresinden otomatik, `MANUAL` = yöneticinin açtığı ortak durak), `addressText` (HOME durakta okunur adres),
+  `students` (`[{ studentId, fullName }]`, yalnız liste uç noktasında dolu: durağın bugün aktif öğrencileri).
+  HOME durak §8 atamasıyla oluşur (güzergâhın sonuna, saat = son durak + 5 dk; ilk durakta sabah 07:00 / akşam
+  16:00); aynı normalize adresteki öğrenciler (kardeşler) aynı durağı paylaşır; hiçbir atama/talep göstermeyen
+  HOME durak silinir. `POST .../stops` her zaman `MANUAL` oluşturur.
+- `PUT /api/routes/{id}/stops/order` (ADMIN) `{ stopIds: [...] }` — güzergâhın TÜM durakları yeni sırayla
+  1..n numaralanır (eksik/fazla/yabancı id `400`); güncel durak listesi döner.
 
 ## 8. Öğrenci atamaları (`/api/assignments`)
 
-- `{ studentId, routeId, stopId, direction, validFrom, validTo? }`
+- `{ studentId, routeId, stopId?, direction, validFrom, validTo? }` — 2026-12-13 (V20): `stopId` boşsa öğrencinin
+  ev durağı kullanılır (yoksa oluşturulur); öğrencinin `addressLine`'ı yoksa `400`. Dolu `stopId` güzergâhtaki
+  bir durağı (ör. ortak durak) seçer.
+- `PATCH` ek alan `useHomeStop: true` → öğrenci (yeni/aynı) güzergâhta ev durağına alınır. Güzergâh değişip
+  `stopId` verilmezse: mevcut durak HOME ise yeni güzergâhtaki ev durağına geçilir, MANUAL ise `400`. Eski HOME
+  durak boşaldıysa silinir.
+- **Atama panosu** (2026-12-14, ADMIN): sabah ve akşam ayrı yönetilir (bir çocuk iki yönde farklı servislerde olabilir).
+  - `GET /api/assignments/board?direction=&date=` (`date` yoksa bugün, Europe/Istanbul) → TÜM aktif öğrenciler, düz
+    dizi `[{ studentId, fullName, schoolName, grade, city, district, neighborhood, addressLine, hasAddress,
+    assignmentId?, routeId?, routeName?, stopId?, stopName?, validFrom?, validTo? }]`; atama alanları o yön+tarihte
+    aktif atamadan gelir. Sıra: adresi olanlar önce, il › ilçe › mahalle › adres › ad (tr-TR) — aynı mahalledekiler yan yana.
+  - `POST /api/assignments/bulk` `{ studentIds[1..500], routeId, validFrom }` → yön güzergâhtan; her öğrenci ev
+    durağıyla atanır. O tarihte aynı yönde başka güzergâhta aktif ataması olan öğrenci taşınır (aynı gün başlayan
+    atama yerinde değişir, eskisi `validFrom-1`'de biter). Pasif güzergâh `400`. Kısmi başarı: `{ doneStudentIds,
+    skipped: [{ studentId, fullName, reason }] }` (adres yok, zaten bu güzergâhta, ileri tarihli çakışma…).
+  - `POST /api/assignments/bulk-remove` `{ studentIds, direction, date }` → o tarihte aktif atama `date-1`'de biter;
+    `date`'te başlayan atama silinir (durak değişikliği talebine bağlıysa atlanır); boşalan ev durağı silinir. Aynı yanıt biçimi.
 - Aynı öğrenci + aynı yön + çakışan tarih aralığında birden fazla **aktif** atama yasak (overlap kontrolü).
 - ADMIN CRUD; PARENT/STUDENT salt-okunur kendi kapsamında.
 
@@ -474,7 +501,8 @@ kurallarla kaydeder.
 ## 25. Durak değişikliği talepleri (`/api/stop-change-requests`)
 
 - `GET /options?studentId=&direction=` (ADMIN; PARENT bağlı çocuk, aksi `404`) → o yöndeki AKTİF güzergâhların
-  durakları `[{ stopId, stopName, plannedTime, sequenceNo, routeId, routeName }]`.
+  durakları `[{ stopId, stopName, plannedTime, sequenceNo, routeId, routeName }]`. 2026-12-13 (V20): yalnız
+  `MANUAL` (ortak) duraklar listelenir — HOME durak başka çocukların adresidir; `POST` HOME durağı `400` ile reddeder.
 - `POST` (PARENT) `{ studentId, direction, requestedStopId, effectiveDate, reason? }` — durak aktif güzergâhta ve
   yön uyumlu (`400`), `effectiveDate` ≥ bugün (Europe/Istanbul, `400`), aynı öğrenci+yön için bekleyen talep
   varsa `409` (`uq_scr_pending`). ADMIN'lere bildirim.
@@ -529,3 +557,5 @@ canWithdrawAbsenceNotice, latestIncident: { type, delayMinutes, note, createdAt 
 | 2026-11-04 | §18 `POST /api/registration-requests/{id}/approve`'a opsiyonel `licenseNo` alanı eklendi; `role=HOSTESS` ve `role=DRIVER` (licenseNo verilirse) için de artık bağlı domain satırı (`hostess`/`driver`) oluşturuluyor; `role=DRIVER` + `licenseNo` boşsa `400` | Kullanıcı kararı (AskUserQuestion): bilinen sınırlama (kayıt talebiyle onaylanan DRIVER/HOSTESS için domain satırı oluşmaması, bkz. docs/KNOWN_LIMITATIONS.md 2026-10-25 maddesi) giderildi. HOSTESS'in PARENT dışında hiç ek zorunlu alanı olmadığı için otomatik oluşturma kullanıcı kararı gerektirmedi; DRIVER için licenseNo'nun zorunlu mu opsiyonel mi olacağı kullanıcıya soruldu — ZORUNLU (400) seçildi, Driver satırı hep eksiksiz oluşsun diye |
 | 2026-11-18 | §9 `TripResponse` genişletildi, `plannedStartTime`, hostes çakışma kontrolü, `PATCH /api/trips/{id}`; `POST /api/trips/{id}/cancel` SADECE ADMIN; roster'a `stopPlannedTime`/`absenceNotice`/`pendingCorrectionId`; §19 ikinci çocuk başvurusu + `rejectionReason`; yeni §21–§27 (bildirim olayları, veli "servise binmeyecek" bildirimi, operasyon kayıtları/iptal talebi, yoklama düzeltme, durak değişikliği, günlük servis, makbuz/ekstre) | Kullanıcı talebi: rol bazlı günlük operasyon geliştirmeleri (V14 migration) |
 | 2026-11-24 | §3 "Öğrenci hesabı bağı": `PUT/DELETE /api/students/{id}/account` (ADMIN); `GET /api/users?studentLinked=`; bağlı STUDENT hesabının rol değişikliği `409` | Sprint 3 kullanıcı talebi: STUDENT kullanıcısını öğrenci kaydına bağlayan API yoktu (Sprint 2 açık işi), seed bağı DB'den kuruyordu. Mevcut `student.user_id` + tekil indeks kullanıldı, migration gerekmedi |
+| 2026-12-13 | §3 öğrenci adres alanları; §7 `StopResponse.kind/addressText/students`, `PUT /stops/order`; §8 `stopId` opsiyonel (ev durağı), `PATCH useHomeStop`; §25 seçenekler yalnız ortak duraklar (V20) | Kullanıcı kararı: her öğrencinin evi kendi durağıdır; duraklar elle tek tek tanımlanmaz, veliler başka çocukların adresini görmez |
+| 2026-12-14 | §8 atama panosu: `GET /api/assignments/board`, `POST /api/assignments/bulk`, `POST /api/assignments/bulk-remove` (ADMIN) | Kullanıcı talebi: öğrenciler tek tabloda adresleriyle, aynı mahalledekiler yan yana, toplu seçip manuel (sürükle-bırak) servis ataması; sabah/akşam ayrı; otomatik atama ileriki sprintlere bırakıldı |

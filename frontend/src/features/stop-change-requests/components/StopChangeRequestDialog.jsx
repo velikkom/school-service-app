@@ -76,8 +76,8 @@ export default function StopChangeRequestDialog({ visible, onHide, students, def
   if (studentId && direction) {
     if (stops.isFetching && !stops.data) stopHelp = "Duraklar yükleniyor…";
     else if (stops.isError) stopHelp = errorMessage(stops.error, "Durak listesi alınamadı.");
-    else if (!stopOptions.length) stopHelp = "Bu öğrenci ve yön için seçilebilir durak yok.";
-    else stopHelp = "Seçilen öğrenci ve yön için aktif güzergâh durakları.";
+    else if (!stopOptions.length) stopHelp = "Bu yön için seçilebilir ortak durak yok. Evinizin adresi değiştiyse servis firmasıyla iletişime geçin.";
+    else stopHelp = "Ortak duraklar listelenir; ev adresleri gizlilik nedeniyle gösterilmez.";
   }
 
   return (
