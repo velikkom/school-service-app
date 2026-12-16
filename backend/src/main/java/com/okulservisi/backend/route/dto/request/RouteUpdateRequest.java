@@ -10,5 +10,6 @@ public record RouteUpdateRequest(
         @Size(max = 150, message = "Ad en fazla 150 karakter olabilir.")
         @Pattern(regexp = "(?s).*\\S.*", message = "Ad boş olamaz.") String name,
         RouteDirection direction,
-        Boolean isActive) {
+        Boolean isActive,
+        java.time.LocalTime targetTime) {
 }

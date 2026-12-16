@@ -90,4 +90,10 @@ public interface StudentRouteAssignmentRepository extends JpaRepository<StudentR
             + "and coalesce(a.validTo, {d '9999-12-31'}) >= :date")
     List<StudentRouteAssignment> findActiveByDirectionOnDate(@Param("direction") RouteDirection direction,
             @Param("date") LocalDate date);
+
+    /** V22 durak birleştirme: verilen duraklardaki tüm atamaları hedef durağa taşır. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("update StudentRouteAssignment a set a.stop = :target where a.stop.id in :stopIds")
+    int moveToStop(@Param("stopIds") java.util.Collection<Long> stopIds,
+            @Param("target") com.okulservisi.backend.route.entity.Stop target);
 }

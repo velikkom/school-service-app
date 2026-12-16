@@ -15,6 +15,11 @@ public interface StopMapper {
 
     default StopResponse toResponse(Stop stop, List<StopStudentResponse> students) {
         return new StopResponse(stop.getId(), stop.getRoute().getId(), stop.getName(), stop.getSequenceNo(),
-                stop.getPlannedTime(), stop.getKind(), stop.getAddressText(), students);
+                stop.getPlannedTime(), stop.getKind(), stop.getAddressText(), students,
+                toDouble(stop.getLatitude()), toDouble(stop.getLongitude()), stop.getNote());
+    }
+
+    static Double toDouble(java.math.BigDecimal v) {
+        return v == null ? null : v.doubleValue();
     }
 }

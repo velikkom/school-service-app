@@ -68,7 +68,7 @@ class HomeStopTest extends AbstractIntegrationTest {
 
     private long route(User admin, RouteDirection direction) {
         return restTemplate().exchange("/api/routes", HttpMethod.POST,
-                new HttpEntity<>(new RouteCreateRequest("Ev Durağı " + UUID.randomUUID(), direction), auth(admin)),
+                new HttpEntity<>(new RouteCreateRequest("Ev Durağı " + UUID.randomUUID(), direction, null), auth(admin)),
                 RouteResponse.class).getBody().id();
     }
 
@@ -153,7 +153,7 @@ class HomeStopTest extends AbstractIntegrationTest {
         User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
         long routeId = route(admin, RouteDirection.MORNING);
         long manualId = restTemplate().exchange("/api/routes/" + routeId + "/stops", HttpMethod.POST,
-                new HttpEntity<>(new StopCreateRequest("Okul kapısı", 1, LocalTime.of(7, 30)), auth(admin)),
+                new HttpEntity<>(new StopCreateRequest("Okul kapısı", 1, LocalTime.of(7, 30), null, null, null), auth(admin)),
                 StopResponse.class).getBody().id();
         Student s = student("Gidip Gelen", "Moda Mah.", "Lale Sk. 7");
         AssignmentResponse a = assign(admin, s.getId(), routeId).getBody();

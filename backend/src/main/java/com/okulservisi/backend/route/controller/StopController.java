@@ -4,6 +4,8 @@ import com.okulservisi.backend.auth.security.AuthenticatedUser;
 import com.okulservisi.backend.route.api.RouteApiPaths;
 import com.okulservisi.backend.route.dto.request.StopCreateRequest;
 import com.okulservisi.backend.route.dto.request.StopOrderRequest;
+import com.okulservisi.backend.route.dto.request.StopMergeRequest;
+import com.okulservisi.backend.route.entity.Stop;
 import org.springframework.web.bind.annotation.PutMapping;
 import com.okulservisi.backend.route.dto.response.StopResponse;
 import com.okulservisi.backend.route.dto.request.StopUpdateRequest;
@@ -49,6 +51,15 @@ public class StopController {
     }
 
     /** V20: durakların yeni sırası (ADMIN). */
+    /** V22: {@code POST /api/routes/{routeId}/stops/merge} — durakları tek ortak durakta birleştirir. */
+    @PostMapping(RouteApiPaths.STOP_MERGE)
+    @AdminOnly
+    public StopResponse merge(@PathVariable Long routeId, @Valid @RequestBody StopMergeRequest request) {
+        Stop merged = stopService.merge(routeId, request);
+        var students = stopService.activeStudentsByStop(routeId);
+        return stopMapper.toResponse(merged, students.getOrDefault(merged.getId(), List.of()));
+    }
+
     @PutMapping(RouteApiPaths.STOP_ORDER)
     public List<StopResponse> reorder(@PathVariable Long routeId, @Valid @RequestBody StopOrderRequest request) {
         var students = stopService.activeStudentsByStop(routeId);

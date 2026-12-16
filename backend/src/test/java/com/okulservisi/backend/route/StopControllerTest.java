@@ -77,7 +77,7 @@ class StopControllerTest extends AbstractIntegrationTest {
     }
 
     private Long createRoute(User admin, String name) {
-        RouteCreateRequest request = new RouteCreateRequest(name, RouteDirection.MORNING);
+        RouteCreateRequest request = new RouteCreateRequest(name, RouteDirection.MORNING, null);
         ResponseEntity<RouteResponse> response = restTemplate().exchange(
                 "/api/routes", HttpMethod.POST, new HttpEntity<>(request, authHeaderFor(admin)), RouteResponse.class);
         return response.getBody().id();
@@ -127,12 +127,12 @@ class StopControllerTest extends AbstractIntegrationTest {
         User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
         Long routeId = createRoute(admin, "Test Güzergahı 1");
 
-        StopCreateRequest first = new StopCreateRequest("Durak A", 1, LocalTime.of(7, 30));
+        StopCreateRequest first = new StopCreateRequest("Durak A", 1, LocalTime.of(7, 30), null, null, null);
         ResponseEntity<StopResponse> firstResponse = restTemplate().exchange(
                 "/api/routes/" + routeId + "/stops", HttpMethod.POST, new HttpEntity<>(first, authHeaderFor(admin)), StopResponse.class);
         assertThat(firstResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
 
-        StopCreateRequest duplicate = new StopCreateRequest("Durak B", 1, LocalTime.of(7, 45));
+        StopCreateRequest duplicate = new StopCreateRequest("Durak B", 1, LocalTime.of(7, 45), null, null, null);
         ResponseEntity<ApiError> duplicateResponse = restTemplate().exchange(
                 "/api/routes/" + routeId + "/stops", HttpMethod.POST, new HttpEntity<>(duplicate, authHeaderFor(admin)), ApiError.class);
 
@@ -146,12 +146,12 @@ class StopControllerTest extends AbstractIntegrationTest {
         Long routeA = createRoute(admin, "Test Güzergahı A");
         Long routeB = createRoute(admin, "Test Güzergahı B");
 
-        StopCreateRequest stopOnA = new StopCreateRequest("A Durağı", 1, LocalTime.of(7, 0));
+        StopCreateRequest stopOnA = new StopCreateRequest("A Durağı", 1, LocalTime.of(7, 0), null, null, null);
         ResponseEntity<StopResponse> responseA = restTemplate().exchange(
                 "/api/routes/" + routeA + "/stops", HttpMethod.POST, new HttpEntity<>(stopOnA, authHeaderFor(admin)), StopResponse.class);
         assertThat(responseA.getStatusCode()).isEqualTo(HttpStatus.OK);
 
-        StopCreateRequest stopOnB = new StopCreateRequest("B Durağı", 1, LocalTime.of(7, 0));
+        StopCreateRequest stopOnB = new StopCreateRequest("B Durağı", 1, LocalTime.of(7, 0), null, null, null);
         ResponseEntity<StopResponse> responseB = restTemplate().exchange(
                 "/api/routes/" + routeB + "/stops", HttpMethod.POST, new HttpEntity<>(stopOnB, authHeaderFor(admin)), StopResponse.class);
 
@@ -173,7 +173,7 @@ class StopControllerTest extends AbstractIntegrationTest {
     void listAndGetStops_asDriverAssignedToRouteViaTrip_returns200() {
         User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
         Long routeId = createRoute(admin, "Durak Driver Testi " + UUID.randomUUID());
-        StopCreateRequest stopRequest = new StopCreateRequest("Durak A", 1, LocalTime.of(7, 30));
+        StopCreateRequest stopRequest = new StopCreateRequest("Durak A", 1, LocalTime.of(7, 30), null, null, null);
         ResponseEntity<StopResponse> created = restTemplate().exchange(
                 "/api/routes/" + routeId + "/stops", HttpMethod.POST, new HttpEntity<>(stopRequest, authHeaderFor(admin)), StopResponse.class);
         Long stopId = created.getBody().id();
@@ -197,7 +197,7 @@ class StopControllerTest extends AbstractIntegrationTest {
         Long routeId = createRoute(admin, "Durak Hostess Testi " + UUID.randomUUID());
         restTemplate().exchange(
                 "/api/routes/" + routeId + "/stops", HttpMethod.POST,
-                new HttpEntity<>(new StopCreateRequest("Durak A", 1, LocalTime.of(7, 30)), authHeaderFor(admin)), StopResponse.class);
+                new HttpEntity<>(new StopCreateRequest("Durak A", 1, LocalTime.of(7, 30), null, null, null), authHeaderFor(admin)), StopResponse.class);
 
         Hostess hostess = createHostess();
         createTrip(routeId, createVehicle(), createDriver(), hostess);
@@ -214,7 +214,7 @@ class StopControllerTest extends AbstractIntegrationTest {
         Long routeId = createRoute(admin, "Durak Yetkisiz Driver Testi " + UUID.randomUUID());
         ResponseEntity<StopResponse> created = restTemplate().exchange(
                 "/api/routes/" + routeId + "/stops", HttpMethod.POST,
-                new HttpEntity<>(new StopCreateRequest("Durak A", 1, LocalTime.of(7, 30)), authHeaderFor(admin)), StopResponse.class);
+                new HttpEntity<>(new StopCreateRequest("Durak A", 1, LocalTime.of(7, 30), null, null, null), authHeaderFor(admin)), StopResponse.class);
         Long stopId = created.getBody().id();
 
         Driver unrelatedDriver = createDriver();
@@ -237,7 +237,7 @@ class StopControllerTest extends AbstractIntegrationTest {
 
         ResponseEntity<ApiError> response = restTemplate().exchange(
                 "/api/routes/" + routeId + "/stops", HttpMethod.POST,
-                new HttpEntity<>(new StopCreateRequest("Durak A", 1, LocalTime.of(7, 30)), authHeaderFor(driver.getUser())), ApiError.class);
+                new HttpEntity<>(new StopCreateRequest("Durak A", 1, LocalTime.of(7, 30), null, null, null), authHeaderFor(driver.getUser())), ApiError.class);
 
         assertThat(response.getStatusCode())
                 .as("DRIVER salt-okunur erişim kazandı ama create/update/delete HÂLÂ ADMIN-only olmalı")

@@ -23,8 +23,8 @@ export const LABELS = {
     ABSENCE: { label: "Devamsızlık", tone: "danger", icon: "pi-ban" },
   },
   direction: {
-    MORNING: { label: "Gidiş (sabah)", short: "Gidiş", tone: "muted", icon: "pi-sun" },
-    AFTERNOON: { label: "Dönüş (akşam)", short: "Dönüş", tone: "muted", icon: "pi-moon" },
+    MORNING: { label: "Toplama (ev → okul)", short: "Toplama", tone: "muted", icon: "pi-arrow-right" },
+    AFTERNOON: { label: "Dağıtım (okul → ev)", short: "Dağıtım", tone: "muted", icon: "pi-arrow-left" },
   },
   incidentType: {
     DELAY: { label: "Gecikme", tone: "warn", icon: "pi-clock" },

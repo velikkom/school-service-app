@@ -67,7 +67,7 @@ class InstitutionSettingsControllerTest extends AbstractIntegrationTest {
         User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
         String uniqueName = "Test Okul Servisi " + UUID.randomUUID();
         String uniqueAddress = "Adres " + UUID.randomUUID();
-        String uniquePhone = "0212" + System.currentTimeMillis() % 10_000_000;
+        String uniquePhone = "0212" + String.format("%07d", System.currentTimeMillis() % 10_000_000);
         String uniqueNote = "Not " + UUID.randomUUID();
 
         Map<String, Object> patch = Map.of(
@@ -100,7 +100,7 @@ class InstitutionSettingsControllerTest extends AbstractIntegrationTest {
                 new HttpEntity<>(Map.of("name", baselineName, "address", baselineAddress), authHeaderFor(admin)),
                 InstitutionSettingsResponse.class);
 
-        String newPhone = "0312" + System.currentTimeMillis() % 10_000_000;
+        String newPhone = "0312" + String.format("%07d", System.currentTimeMillis() % 10_000_000);
         ResponseEntity<InstitutionSettingsResponse> partial = restTemplate().exchange(
                 "/api/settings", HttpMethod.PATCH, new HttpEntity<>(Map.of("phone", newPhone), authHeaderFor(admin)),
                 InstitutionSettingsResponse.class);

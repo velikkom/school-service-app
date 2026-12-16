@@ -13,4 +13,6 @@ export const routesService = {
   deleteStop: (routeId, stopId) => http.del(`/routes/${routeId}/stops/${stopId}`),
   /** V20: güzergâhın tüm duraklarının yeni sırası. */
   reorderStops: (routeId, stopIds) => http.put(`/routes/${routeId}/stops/order`, { stopIds }),
+  /** V22: seçili durakları tek ortak durakta birleştirir. */
+  mergeStops: (routeId, body) => http.post(`/routes/${routeId}/stops/merge`, body),
 };

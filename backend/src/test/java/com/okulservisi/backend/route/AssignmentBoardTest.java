@@ -66,7 +66,7 @@ class AssignmentBoardTest extends AbstractIntegrationTest {
 
     private long route(User admin, RouteDirection direction, String prefix) {
         return restTemplate().exchange("/api/routes", HttpMethod.POST,
-                new HttpEntity<>(new RouteCreateRequest(prefix + " " + UUID.randomUUID(), direction), auth(admin)),
+                new HttpEntity<>(new RouteCreateRequest(prefix + " " + UUID.randomUUID(), direction, null), auth(admin)),
                 RouteResponse.class).getBody().id();
     }
 

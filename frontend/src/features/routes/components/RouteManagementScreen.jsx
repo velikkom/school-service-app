@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "primereact/button";
 import { InputText } from "primereact/inputtext";
@@ -24,9 +24,11 @@ import { optionsOf } from "@/lib/formatting/labels";
 import { toList } from "@/lib/http/page";
 import { routesService } from "@/features/routes/service/routesService";
 import { ROUTE_INVALIDATE, routeKeys } from "@/features/routes/hooks/keys";
-import { routeSchema } from "@/features/routes/schemas/routeSchema";
+import { routeSchema, targetTimeLabel } from "@/features/routes/schemas/routeSchema";
 
 const DIRECTION_OPTIONS = optionsOf("direction");
+
+export const hhmm = (t) => (t ? String(t).slice(0, 5) : "");
 
 /** /guzergahlar (ADMIN) — güzergâh listesi + yeni/düzenle dialogu; duraklar detay ekranında. */
 export default function RouteManagementScreen() {
@@ -84,6 +86,18 @@ function RouteList() {
         columns={[
           { key: "name", header: "Güzergâh", main: true, body: (r) => <MainCell title={r.name} href={`/guzergahlar/${r.id}`} sub="Durakları görüntüle" /> },
           { key: "direction", header: "Yön", body: (r) => <StatusBadge group="direction" value={r.direction} /> },
+          {
+            key: "time",
+            header: "Saat",
+            body: (r) =>
+              r.targetTime ? (
+                <span title={targetTimeLabel(r.direction)}>
+                  <span className="mono">{hhmm(r.targetTime)}</span> <span className="muted">{r.direction === "AFTERNOON" ? "çıkış" : "varış"}</span>
+                </span>
+              ) : (
+                <span className="muted">—</span>
+              ),
+          },
           { key: "status", header: "Durum", body: (r) => <ActiveBadge value={r.isActive} /> },
         ]}
         rowActions={(r) => (
@@ -125,14 +139,15 @@ function RouteForm({ record, editId, onHide }) {
   } = useForm({
     resolver: zodResolver(routeSchema),
     defaultValues: record
-      ? { name: record.name ?? "", direction: record.direction ?? "MORNING", isActive: Boolean(record.isActive) }
-      : { name: "", direction: "MORNING", isActive: true },
+      ? { name: record.name ?? "", direction: record.direction ?? "MORNING", targetTime: hhmm(record.targetTime), isActive: Boolean(record.isActive) }
+      : { name: "", direction: "MORNING", targetTime: "", isActive: true },
   });
+  const direction = useWatch({ control, name: "direction" });
   const save = useEntityMutation((body) => (isEdit ? routesService.update(editId, body) : routesService.create(body)), ROUTE_INVALIDATE);
 
   const onSubmit = handleSubmit(async (v) => {
     setServerError(null);
-    const body = { name: v.name, direction: v.direction };
+    const body = { name: v.name, direction: v.direction, targetTime: v.targetTime ? v.targetTime.slice(0, 5) : null };
     if (isEdit) body.isActive = v.isActive;
     try {
       await save.mutateAsync(body);
@@ -177,6 +192,13 @@ function RouteForm({ record, editId, onHide }) {
               />
             )}
           />
+        </Field>
+        <Field
+          label={targetTimeLabel(direction)}
+          error={errors.targetTime?.message}
+          help={direction === "AFTERNOON" ? "Aracın okuldan hareket saati." : "Öğrencilerin okulda olması gereken saat."}
+        >
+          <InputText type="time" aria-label={targetTimeLabel(direction)} {...register("targetTime")} />
         </Field>
         {isEdit && (
           <Field label="Aktif" htmlFor="route-active">

@@ -167,7 +167,8 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
                         assignment.getStop().getPlannedTime(),
                         AttendanceStatusResolver.resolve(eventTypesByStudentId.get(assignment.getStudent().getId())),
                         noticesByStudentId.get(assignment.getStudent().getId()),
-                        pendingCorrectionByStudentId.get(assignment.getStudent().getId())))
+                        pendingCorrectionByStudentId.get(assignment.getStudent().getId()),
+                        assignment.getStop().getNote()))
                 .toList();
     }
 

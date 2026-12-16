@@ -77,7 +77,7 @@ test("yönetim: öğrenci, araç, güzergâh/durak ve atama kayıtları yenileme
   await page.getByRole("button", { name: "Yeni güzergâh" }).first().click();
   dlg = page.getByRole("dialog");
   await dlg.getByLabel("Güzergâh adı").fill(routeName);
-  await dlg.getByText("Gidiş (sabah)", { exact: true }).click();
+  await dlg.getByText("Toplama (ev → okul)", { exact: true }).click();
   await submitDialog(page);
   await expectToast(page, "Güzergâh eklendi");
   await dialogClosed(page);
@@ -121,7 +121,7 @@ test("yönetim: öğrenci, araç, güzergâh/durak ve atama kayıtları yenileme
   await page.getByRole("button", { name: "Yeni atama" }).first().click();
   dlg = page.getByRole("dialog");
   await choose(page, "as-student", studentName);
-  await dlg.getByText("Gidiş (sabah)", { exact: true }).click();
+  await dlg.getByText("Toplama (ev → okul)", { exact: true }).click();
   await choose(page, "as-route", `${routeName} Düzenlendi`);
   await choose(page, "as-stop", `Yönetim Durağı ${tag} B`);
   await dlg.getByLabel("Başlangıç").fill(todayIstanbul());

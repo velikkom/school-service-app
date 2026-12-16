@@ -11,17 +11,18 @@ const DIRECTION_ORDER = { MORNING: 0, AFTERNOON: 1 };
 export const isTripOpen = (trip) => Boolean(trip) && OPEN_TRIP_STATUSES.includes(trip.status);
 
 /**
- * `trips/mine` sıralaması string'e göre (AFTERNOON < MORNING) gelir; istemcide tarih → yön (sabah önce)
- * → planlanan saat → id sırasına çevrilir.
+ * `trips/mine` sıralaması string'e göre (AFTERNOON < MORNING) gelir; istemcide tarih → planlanan saat → yön
+ * (Toplama önce) → id sırasına çevrilir.
  */
 export function sortTrips(trips) {
   return [...(trips ?? [])].sort((a, b) => {
     const d = String(a.businessDate ?? "").localeCompare(String(b.businessDate ?? ""));
     if (d) return d;
-    const dir = (DIRECTION_ORDER[a.direction] ?? 9) - (DIRECTION_ORDER[b.direction] ?? 9);
-    if (dir) return dir;
+    // V22: servisler saate göre ayrılır; önce planlanan saat, saat yoksa yön (Toplama önce).
     const t = String(a.plannedStartTime ?? "99").localeCompare(String(b.plannedStartTime ?? "99"));
     if (t) return t;
+    const dir = (DIRECTION_ORDER[a.direction] ?? 9) - (DIRECTION_ORDER[b.direction] ?? 9);
+    if (dir) return dir;
     return (a.id ?? 0) - (b.id ?? 0);
   });
 }

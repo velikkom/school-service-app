@@ -30,7 +30,11 @@ public record DailyServiceEntryResponse(
         boolean canSubmitAbsenceNotice,
         boolean canWithdrawAbsenceNotice,
         IncidentSummary latestIncident,
-        String cancellationReason) {
+        String cancellationReason,
+        /* V22: öğrencinin durağının haritadaki yeri ve tarif notu (veli "Servisim nerede" haritası). */
+        Double stopLatitude,
+        Double stopLongitude,
+        String stopNote) {
 
     public record IncidentSummary(TripIncidentType type, Integer delayMinutes, String note, Instant createdAt) {
     }

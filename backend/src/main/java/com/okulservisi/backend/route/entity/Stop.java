@@ -56,4 +56,15 @@ public class Stop extends BaseAuditable {
     /** V20: HOME durakta adresin okunur kopyası (şoför/hostes yolcu listesi için). */
     @Column(name = "address_text")
     private String addressText;
+
+    /** V22: haritadaki iğne (ikisi birlikte dolu ya da boş). */
+    @Column(name = "latitude", precision = 9, scale = 6)
+    private java.math.BigDecimal latitude;
+
+    @Column(name = "longitude", precision = 9, scale = 6)
+    private java.math.BigDecimal longitude;
+
+    /** V22: şoföre/hostese tarif notu, örn. "Çıtır Ekmek Fırını yanı". */
+    @Column(name = "note")
+    private String note;
 }

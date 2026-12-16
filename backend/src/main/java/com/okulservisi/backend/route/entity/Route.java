@@ -34,6 +34,13 @@ public class Route extends BaseAuditable {
     @Column(name = "direction", nullable = false)
     private RouteDirection direction;
 
+    /**
+     * V22: hedef saat. MORNING (Toplama, ev → okul) için okula varış, AFTERNOON (Dağıtım, okul → ev) için okuldan
+     * çıkış saati. Eski kayıtlarda {@code null} olabilir. Sefer çakışma aralığına katılır.
+     */
+    @Column(name = "target_time")
+    private java.time.LocalTime targetTime;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 }

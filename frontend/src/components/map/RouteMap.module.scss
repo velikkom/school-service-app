@@ -1,0 +1,44 @@
+.map {
+  width: 100%;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  z-index: 0;
+  position: relative;
+}
+
+.pin {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.pinOn {
+  background: #c2410c;
+  transform: scale(1.15);
+}
+
+.bus {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #1d4ed8;
+  color: #fff;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 6px rgba(29, 78, 216, 0.25), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.busOff {
+  background: #6b7280;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}

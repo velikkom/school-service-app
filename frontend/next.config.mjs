@@ -8,7 +8,8 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data:",
+  // Harita karoları (V22 güzergâh/canlı takip haritası, Leaflet + OpenStreetMap).
+  "img-src 'self' blob: data: https://tile.openstreetmap.org",
   "font-src 'self' data:",
   // Adres formu il/ilçe verisini tarayıcıdan bu servisten okur (features/enrollment/service/addressLookupService.js).
   `connect-src 'self' https://api.turkiyeapi.dev${isDev ? " ws: wss:" : ""}`,

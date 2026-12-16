@@ -17,5 +17,7 @@ public record TripRosterEntryResponse(
         LocalTime stopPlannedTime,
         RosterStatus status,
         AbsenceNoticeSummary absenceNotice,
-        Long pendingCorrectionId) {
+        Long pendingCorrectionId,
+        /* V22: durağın şoföre tarif notu. */
+        String stopNote) {
 }

@@ -31,7 +31,7 @@ test("veli bildirimi sahada ve ADMIN'de görünür, yoklama öncesi geri alını
   // Veli: bugünkü servis → akşam kartında "Servise binmeyecek".
   await parent.goto("/servisim");
   await parent.getByRole("tab", { name: new RegExp(childName.split(" ").slice(-2, -1)[0]) }).click();
-  const card = parent.getByRole("article", { name: "Dönüş (akşam) servisi" });
+  const card = parent.getByRole("article", { name: "Dağıtım (okul → ev) servisi" });
   await card.getByRole("button", { name: "Servise binmeyecek" }).click();
   const dlg = parent.getByRole("dialog");
   await dlg.getByLabel("Not (isteğe bağlı)").fill(NOTE);
@@ -71,7 +71,7 @@ test("veli bildirimi sahada ve ADMIN'de görünür, yoklama öncesi geri alını
   await row.getByRole("button", { name: "Bindi" }).click();
   await expect(row.getByText("Bindi", { exact: true }).first()).toBeVisible();
   await parent.reload();
-  const cardAfter = parent.getByRole("article", { name: "Dönüş (akşam) servisi" });
+  const cardAfter = parent.getByRole("article", { name: "Dağıtım (okul → ev) servisi" });
   await expect(cardAfter).toBeVisible();
   await expect(cardAfter.getByRole("button", { name: "Servise binmeyecek" })).toHaveCount(0);
   await expect(cardAfter.getByRole("button", { name: "Bildirimi geri al" })).toHaveCount(0);

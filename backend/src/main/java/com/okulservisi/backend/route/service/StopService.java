@@ -29,6 +29,9 @@ public interface StopService {
     /** V20: güzergâhın tüm durakları verilen sırayla 1..n numaralanır. */
     List<Stop> reorder(Long routeId, List<Long> stopIds);
 
+    /** V22: duraklarını tek ortak durakta birleştirir; hedef durak döner. */
+    Stop merge(Long routeId, com.okulservisi.backend.route.dto.request.StopMergeRequest request);
+
     /** V20: durak id → o gün aktif öğrenciler (id, ad), ada göre sıralı. */
     java.util.Map<Long, List<com.okulservisi.backend.route.dto.response.StopResponse.StopStudentResponse>>
             activeStudentsByStop(Long routeId);

@@ -10,6 +10,7 @@ import Card, { DefinitionList } from "@/components/ui/Card";
 import Notice from "@/components/ui/Notice";
 import StatusBadge, { NoticeBadge } from "@/components/ui/StatusBadge";
 import VehiclePlate from "@/components/ui/VehiclePlate";
+import TripRouteMap from "./TripRouteMap";
 import LocationPanel from "@/components/ui/LocationPanel";
 import { useLatestLocation } from "@/features/tracking/hooks/useLatestLocation";
 import { labelOf } from "@/lib/formatting/labels";
@@ -184,6 +185,8 @@ function AdminLocationTab({ trip }) {
   else if (latest.isPending) state = "loading";
   else if (latest.isError) state = "error";
   return (
+    <div className="stack-lg">
+    <TripRouteMap trip={trip} location={live ? l ?? null : null} />
     <div className="grid-main">
       <LocationPanel location={l ?? null} tripStatus={trip.status} state={state} onRetry={latest.refetch} />
       <Card title="Konum bilgisi">
@@ -198,6 +201,7 @@ function AdminLocationTab({ trip }) {
           Yalnızca son konum gösterilir; tahmini varış ve geçmiş iz bu sürümde yoktur.
         </p>
       </Card>
+    </div>
     </div>
   );
 }

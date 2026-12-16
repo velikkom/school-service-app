@@ -17,6 +17,8 @@ public final class RouteApiPaths {
     public static final String STOP_BASE = "/api/routes/{routeId}/stops";
     public static final String STOP_BY_ID = "/{stopId}";
     public static final String STOP_ORDER = "/order";
+    /** V22: duraklarını tek ortak durakta birleştir. */
+    public static final String STOP_MERGE = "/merge";
 
     // --- AssignmentController: /api/assignments ---
     public static final String ASSIGNMENT_BASE = "/api/assignments";

@@ -89,12 +89,12 @@ class AssignmentControllerTest extends AbstractIntegrationTest {
 
     /** route + ilk stop'u (sequenceNo=1) tek seferde oluşturan yardımcı; döner: [routeId, stopId]. */
     private long[] createRouteWithStop(User admin, RouteDirection direction, String routeName, int sequenceNo) {
-        RouteCreateRequest routeRequest = new RouteCreateRequest(routeName, direction);
+        RouteCreateRequest routeRequest = new RouteCreateRequest(routeName, direction, null);
         ResponseEntity<RouteResponse> routeResponse = restTemplate().exchange(
                 "/api/routes", HttpMethod.POST, new HttpEntity<>(routeRequest, authHeaderFor(admin)), RouteResponse.class);
         long routeId = routeResponse.getBody().id();
 
-        StopCreateRequest stopRequest = new StopCreateRequest("Durak " + sequenceNo, sequenceNo, LocalTime.of(7, 0));
+        StopCreateRequest stopRequest = new StopCreateRequest("Durak " + sequenceNo, sequenceNo, LocalTime.of(7, 0), null, null, null);
         ResponseEntity<StopResponse> stopResponse = restTemplate().exchange(
                 "/api/routes/" + routeId + "/stops", HttpMethod.POST, new HttpEntity<>(stopRequest, authHeaderFor(admin)), StopResponse.class);
         long stopId = stopResponse.getBody().id();

@@ -8,7 +8,10 @@ import com.okulservisi.backend.route.dto.request.StopUpdateRequest;
 import com.okulservisi.backend.route.entity.Route;
 import com.okulservisi.backend.route.entity.Stop;
 import com.okulservisi.backend.route.repository.RouteRepository;
+import com.okulservisi.backend.route.repository.StopChangeRequestRepository;
 import com.okulservisi.backend.route.repository.StopRepository;
+import com.okulservisi.backend.route.dto.request.StopMergeRequest;
+import java.math.BigDecimal;
 import com.okulservisi.backend.route.repository.StudentRouteAssignmentRepository;
 import com.okulservisi.backend.route.service.RouteService;
 import com.okulservisi.backend.route.service.StopService;
@@ -40,6 +43,7 @@ public class StopServiceImpl implements StopService {
     private final RouteRepository routeRepository;
     private final RouteService routeService;
     private final StudentRouteAssignmentRepository studentRouteAssignmentRepository;
+    private final StopChangeRequestRepository stopChangeRequestRepository;
 
     @Override
     public List<Stop> listByRoute(Long routeId) {
@@ -79,6 +83,8 @@ public class StopServiceImpl implements StopService {
         stop.setName(request.name());
         stop.setSequenceNo(request.sequenceNo());
         stop.setPlannedTime(request.plannedTime());
+        applyLocation(stop, request.latitude(), request.longitude(), false);
+        stop.setNote(blankToNull(request.note()));
         stop.setKind(StopKind.MANUAL);
         return stopRepository.save(stop);
     }
@@ -96,6 +102,10 @@ public class StopServiceImpl implements StopService {
         }
         if (request.sequenceNo() != null) {
             stop.setSequenceNo(request.sequenceNo());
+        }
+        applyLocation(stop, request.latitude(), request.longitude(), Boolean.TRUE.equals(request.clearLocation()));
+        if (request.note() != null) {
+            stop.setNote(blankToNull(request.note()));
         }
         if (request.plannedTime() != null) {
             stop.setPlannedTime(request.plannedTime());
@@ -150,5 +160,73 @@ public class StopServiceImpl implements StopService {
         if (!routeRepository.existsById(routeId)) {
             throw NotFoundException.of("Güzergâh", routeId);
         }
+    }
+
+    @Override
+    @Transactional
+    public Stop merge(Long routeId, StopMergeRequest request) {
+        assertRouteExists(routeId);
+        java.util.LinkedHashSet<Long> ids = new java.util.LinkedHashSet<>(request.stopIds());
+        if (ids.size() < 2 || ids.contains(null)) {
+            throw new BadRequestException("En az iki farklı durak seçin.");
+        }
+        List<Stop> stops = new ArrayList<>();
+        for (Long id : ids) {
+            stops.add(getByIdAndRoute(routeId, id));
+        }
+        Stop target = stops.get(0);
+        BigDecimal lat = request.latitude();
+        BigDecimal lng = request.longitude();
+        if ((lat == null) != (lng == null)) {
+            throw new BadRequestException("Enlem ve boylam birlikte gönderilmelidir.");
+        }
+        if (lat == null) {
+            Stop located = stops.stream().filter(s -> s.getLatitude() != null).findFirst().orElse(null);
+            if (located != null) {
+                lat = located.getLatitude();
+                lng = located.getLongitude();
+            }
+        }
+        List<Stop> others = stops.subList(1, stops.size());
+        List<Long> otherIds = others.stream().map(Stop::getId).toList();
+        studentRouteAssignmentRepository.moveToStop(otherIds, target);
+        target.setKind(StopKind.MANUAL);
+        target.setAddressKey(null);
+        target.setAddressText(null);
+        target.setName(request.name().trim());
+        target.setNote(blankToNull(request.note()));
+        target.setLatitude(lat);
+        target.setLongitude(lng);
+        stopRepository.saveAndFlush(target);
+        for (Stop other : others) {
+            // Veli durak değişikliği talebinde seçilmiş durak silinmez (geçmiş kayıt); boş kalır.
+            if (!stopChangeRequestRepository.existsByRequestedStopId(other.getId())) {
+                stopRepository.delete(other);
+            }
+        }
+        stopRepository.flush();
+        return target;
+    }
+
+    private static void applyLocation(Stop stop, BigDecimal lat, BigDecimal lng, boolean clear) {
+        if (clear) {
+            if (lat != null || lng != null) {
+                throw new BadRequestException("clearLocation ile enlem/boylam birlikte gönderilemez.");
+            }
+            stop.setLatitude(null);
+            stop.setLongitude(null);
+            return;
+        }
+        if ((lat == null) != (lng == null)) {
+            throw new BadRequestException("Enlem ve boylam birlikte gönderilmelidir.");
+        }
+        if (lat != null) {
+            stop.setLatitude(lat);
+            stop.setLongitude(lng);
+        }
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 }

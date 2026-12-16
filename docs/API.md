@@ -237,6 +237,20 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
   HOME durak silinir. `POST .../stops` her zaman `MANUAL` oluşturur.
 - `PUT /api/routes/{id}/stops/order` (ADMIN) `{ stopIds: [...] }` — güzergâhın TÜM durakları yeni sırayla
   1..n numaralanır (eksik/fazla/yabancı id `400`); güncel durak listesi döner.
+- 2026-12-16 (V22) — **saatli servis ve durak konumu.**
+  - Yön değerleri değişmedi, anlamları: `MORNING` = **Toplama** (ev → okul), `AFTERNOON` = **Dağıtım** (okul → ev);
+    arayüz "sabahçı/akşamcı" demez, servisler saatle ayrılır. `Route.targetTime` (`"HH:mm"`, isteğe bağlı; create
+    ve PATCH): Toplamada okula varış, Dağıtımda okuldan çıkış saati.
+  - `Stop.latitude` / `Stop.longitude` (ondalık derece, ikisi birlikte; −90..90 / −180..180, aksi `400`) ve
+    `Stop.note` (≤300, şoföre tarif notu, ör. "Çıtır Ekmek Fırını yanı"). `POST`/`PATCH .../stops` kabul eder;
+    PATCH'te `note: ""` notu siler, `clearLocation: true` konumu siler (koordinatla birlikte `400`). Yanıtta
+    koordinatlar sayı (double) döner.
+  - `POST /api/routes/{id}/stops/merge` (ADMIN) `{ stopIds: [≥2], name, note?, latitude?, longitude? }` —
+    "Tek durakta birleştir": aynı apartman/siteden binenlerin durakları tek ortak durağa alınır. İlk id hedef
+    olur (sırası ve saati korunur, türü `MANUAL` olur); diğer duraklardaki atamalar hedefe taşınır ve boşalan
+    duraklar silinir (veli durak talebinde seçilmiş olan kalır). Konum verilmezse ilk konumlu durağınki
+    kullanılır. Yanıt: birleşmiş `StopResponse` (öğrencileriyle). Aynı id tekrarı / tek durak `400`, başka
+    güzergâhın durağı `404`.
 
 ## 8. Öğrenci atamaları (`/api/assignments`)
 
@@ -264,7 +278,10 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
 
 - `{ routeId, vehicleId, driverId, hostessId?, businessDate, direction, plannedStartTime? }` (`status` her zaman
   sunucuda `PLANNED` başlar). `plannedStartTime` ("HH:mm[:ss]", Europe/Istanbul yerel saat) 2026-11-18'de eklendi.
-- Aynı araç/şoför/hostes aynı `businessDate`+`direction`'da birden fazla sefere atanamaz (`409`). Hostes
+- 2026-12-16 (V22): aynı araç/şoför/hostes aynı `businessDate`'te **saat aralığı örtüşen** iki (iptal edilmemiş)
+  sefere atanamaz (`409`). Aralık = güzergâhın durak saatleri, `targetTime` ve seferin `plannedStartTime`'ının en
+  erkeni–en geçi; hiçbiri yoksa eski kural (aynı yön = çakışma). Böylece ikili öğretimde aynı yönde iki sefer olabilir.
+  (Eski kural: aynı araç/şoför/hostes aynı `businessDate`+`direction`'da birden fazla sefere atanamaz.) Hostes
   kontrolü 2026-11-18'de eklendi (önceden sadece araç/şoför kontrol ediliyordu).
 - `POST /api/trips/{id}/start`, `/complete` — ADMIN + atanmış DRIVER/HOSTESS (değişmedi).
 - `POST /api/trips/{id}/cancel` — **2026-11-18'den itibaren SADECE ADMIN** (DRIVER/HOSTESS `403`; bunun yerine
@@ -284,7 +301,7 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
   studentFullName, stopId, stopName, sequenceNo, status }]` (`status`: `NONE`/`BOARDED`/
   `DROPPED_OFF`/`ABSENT`). 2026-11-18: her satıra `stopPlannedTime`, `absenceNotice` (aktif veli "servise
   binmeyecek" bildirimi `{ id, note, createdAt, parentFullName }` veya `null` — resmi yoklama DEĞİLDİR) ve
-  `pendingCorrectionId` (bekleyen yoklama düzeltme talebi id'si veya `null`) eklendi. DRIVER/HOSTESS'in manuel öğrenci ID girmek zorunda kalmadan gerçek
+  `pendingCorrectionId` (bekleyen yoklama düzeltme talebi id'si veya `null`) eklendi. 2026-12-16 (V22): `stopNote` (durağın tarif notu) eklendi. DRIVER/HOSTESS'in manuel öğrenci ID girmek zorunda kalmadan gerçek
   yolcu listesini görebilmesi için eklendi (Faz F'den kalma bilinen kapsam boşluğu, Faz I'de kapatıldı).
 
 ## 10. Biniş/İniş/Devamsızlık (`/api/trips/{tripId}/attendance-events`)
@@ -539,7 +556,8 @@ kurallarla kaydeder.
 ADMIN; PARENT (aktif bağlı çocuk); STUDENT (kendisi); diğerleri `403`, kapsam dışı `404`. `date` yoksa bugün
 (Europe/Istanbul). → `[{ tripId, direction, businessDate, status, plannedStartTime, routeName, vehiclePlate,
 stopId, stopName, stopPlannedTime, attendanceStatus, absenceNotice, canSubmitAbsenceNotice,
-canWithdrawAbsenceNotice, latestIncident: { type, delayMinutes, note, createdAt } | null, cancellationReason }]`
+canWithdrawAbsenceNotice, latestIncident: { type, delayMinutes, note, createdAt } | null, cancellationReason,
+stopLatitude, stopLongitude, stopNote }]` (son üçü V22: velinin haritasında yalnız kendi çocuğunun durağı)
 — o gün öğrencinin aktif atamasının güzergâhındaki gidiş/dönüş seferleri (sefer yoksa boş dizi).
 `canSubmit…/canWithdraw…` sadece PARENT için `true` olabilir.
 
@@ -575,5 +593,6 @@ canWithdrawAbsenceNotice, latestIncident: { type, delayMinutes, note, createdAt 
 | 2026-11-18 | §9 `TripResponse` genişletildi, `plannedStartTime`, hostes çakışma kontrolü, `PATCH /api/trips/{id}`; `POST /api/trips/{id}/cancel` SADECE ADMIN; roster'a `stopPlannedTime`/`absenceNotice`/`pendingCorrectionId`; §19 ikinci çocuk başvurusu + `rejectionReason`; yeni §21–§27 (bildirim olayları, veli "servise binmeyecek" bildirimi, operasyon kayıtları/iptal talebi, yoklama düzeltme, durak değişikliği, günlük servis, makbuz/ekstre) | Kullanıcı talebi: rol bazlı günlük operasyon geliştirmeleri (V14 migration) |
 | 2026-11-24 | §3 "Öğrenci hesabı bağı": `PUT/DELETE /api/students/{id}/account` (ADMIN); `GET /api/users?studentLinked=`; bağlı STUDENT hesabının rol değişikliği `409` | Sprint 3 kullanıcı talebi: STUDENT kullanıcısını öğrenci kaydına bağlayan API yoktu (Sprint 2 açık işi), seed bağı DB'den kuruyordu. Mevcut `student.user_id` + tekil indeks kullanıldı, migration gerekmedi |
 | 2026-12-13 | §3 öğrenci adres alanları; §7 `StopResponse.kind/addressText/students`, `PUT /stops/order`; §8 `stopId` opsiyonel (ev durağı), `PATCH useHomeStop`; §25 seçenekler yalnız ortak duraklar (V20) | Kullanıcı kararı: her öğrencinin evi kendi durağıdır; duraklar elle tek tek tanımlanmaz, veliler başka çocukların adresini görmez |
+| 2026-12-16 | §7 `Route.targetTime`, `Stop.latitude/longitude/note`, `POST /stops/merge`; §9 sefer çakışması saat aralığına göre; §9 roster `stopNote`; §26 `stopLatitude/stopLongitude/stopNote` (V22) | Kullanıcı talebi: servisler sabahçı/akşamcı değil saatle ayrılır (Toplama/Dağıtım); aynı apartman/siteden binenler ortak durak; durağa tarif notu; güzergâh admin/şoför/hostese haritada, veli canlı takipte |
 | 2026-12-14 | §8 atama panosu: `GET /api/assignments/board`, `POST /api/assignments/bulk`, `POST /api/assignments/bulk-remove` (ADMIN) | Kullanıcı talebi: öğrenciler tek tabloda adresleriyle, aynı mahalledekiler yan yana, toplu seçip manuel (sürükle-bırak) servis ataması; sabah/akşam ayrı; otomatik atama ileriki sprintlere bırakıldı |
 | 2026-12-13 | §5 `ownershipType` (COMPANY/RENTED_WITH_DRIVER) ve `assignedDriverId`/`removeAssignedDriver` (araç sabit şoförü), `/vehicles/mine` sabit araca düşer; §6 `GET/PUT /api/drivers/{id}/vehicles` | Kullanıcı talebi: Araçlar ve Şoförler ekranlarından araç–şoför ataması. Şirket aracında bir şoför birden çok araçta çalışabilir; şoförüyle kiralanan aracın şoförü tektir (yalnız o araçta), seferde gerekirse yedek yazılabilir. V21 migration (`vehicle.ownership_type`, `vehicle.assigned_driver_id`) |

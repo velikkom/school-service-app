@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Button } from "primereact/button";
 import StatusBadge, { NoticeBadge } from "@/components/ui/StatusBadge";
 import VehiclePlate from "@/components/ui/VehiclePlate";
@@ -11,11 +12,32 @@ import { formatClock, formatTime } from "@/lib/formatting/date";
 import { delayMinutesOf, isOpenTrip, noticeActionsFor } from "@/features/daily-service/hooks/dailyServiceModel";
 import styles from "../style/dailyService.module.scss";
 
-function LiveLocation({ tripId }) {
-  const q = useLatestLocation(tripId);
+const RouteMap = dynamic(() => import("@/components/map/RouteMap"), { ssr: false });
+
+/**
+ * Veli "Servisim nerede" (V22): yoldaki seferde aracın son konumu ve öğrencinin kendi durağı aynı haritada. Veli
+ * yalnız kendi çocuğunun durağını görür (diğer öğrencilerin ev konumları gösterilmez).
+ */
+function LiveLocation({ entry }) {
+  const q = useLatestLocation(entry.tripId);
+  const stop = entry.stopLatitude != null ? [{ id: entry.stopId, lat: entry.stopLatitude, lng: entry.stopLongitude, seq: "★", title: entry.stopName, note: entry.stopNote, highlight: true }] : [];
+  const map = q.data || stop.length ? (
+    <RouteMap
+      stops={stop}
+      vehicle={q.data ? { lat: q.data.lat, lng: q.data.lng, offline: q.data.isOffline } : null}
+      height={260}
+      fitKey={`parent-${entry.tripId}-${Boolean(q.data)}`}
+      ariaLabel="Servis aracı ve durağınız"
+    />
+  ) : null;
   if (q.isPending) return <LocationPanel state="loading" compact />;
   if (q.isError) return <LocationPanel state="error" onRetry={q.refetch} compact />;
-  return <LocationPanel location={q.data} tripStatus="IN_PROGRESS" compact />;
+  return (
+    <>
+      {map}
+      <LocationPanel location={q.data} tripStatus="IN_PROGRESS" compact />
+    </>
+  );
 }
 
 /**
@@ -124,6 +146,7 @@ export default function ServiceCard({ entry, hero = false, role, onSubmitNotice,
           <i className="pi pi-map-marker" aria-hidden="true" />
           <div className={styles.minw0}>
             <b>{entry.stopName || "Durak bilgisi yok"}</b>
+            {entry.stopNote && <div className={styles.small}>{entry.stopNote}</div>}
             <div className={styles.small}>
               {entry.routeName || "—"} · servis çıkışı <span className="mono">{formatTime(entry.plannedStartTime)}</span>
             </div>
@@ -132,7 +155,7 @@ export default function ServiceCard({ entry, hero = false, role, onSubmitNotice,
         {statusRow}
         {boxes}
       </div>
-      {entry.status === "IN_PROGRESS" && <LiveLocation tripId={entry.tripId} />}
+      {entry.status === "IN_PROGRESS" && <LiveLocation entry={entry} />}
       {entry.status === "PLANNED" && <LocationPanel tripStatus="PLANNED" compact />}
       {actions && <div className={styles.heroActions}>{actions}</div>}
     </article>

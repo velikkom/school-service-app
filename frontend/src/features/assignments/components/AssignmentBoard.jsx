@@ -31,7 +31,7 @@ const groupKeyOf = (r) => (r.hasAddress ? [r.district, r.neighborhood].filter(Bo
 
 /**
  * /atamalar "Atama panosu" (ADMIN, 2026-12-14): tüm aktif öğrenciler adresleriyle, aynı mahalledekiler yan
- * yana. Çoklu seçip sağdaki güzergâh kartına sürükleyerek ya da üstteki çubuktan atanır. Sabah ve akşam ayrı
+ * yana. Çoklu seçip sağdaki güzergâh kartına sürükleyerek ya da üstteki çubuktan atanır. Toplama ve dağıtım ayrı
  * yönetilir; atama her zaman öğrencinin ev durağıyla yapılır (API §8 "Atama panosu").
  */
 export default function AssignmentBoard() {
@@ -288,7 +288,7 @@ export default function AssignmentBoard() {
       </section>
 
       <aside className={styles.side} aria-label="Güzergâhlar">
-        <h3 className={styles.sideTitle}>{direction === "MORNING" ? "Sabah" : "Akşam"} güzergâhları</h3>
+        <h3 className={styles.sideTitle}>{direction === "MORNING" ? "Toplama" : "Dağıtım"} güzergâhları</h3>
         <p className={styles.sideHint}>Seçili öğrencileri bir karta sürükleyin. Karta tıklamak listeyi o güzergâha süzer.</p>
         <button
           type="button"

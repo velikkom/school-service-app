@@ -73,6 +73,7 @@ public class TripServiceImpl implements TripService {
     private final TripAccessGuard tripAccessGuard;
     private final TripAudienceResolver audienceResolver;
     private final OperationalNotificationService notificationService;
+    private final com.okulservisi.backend.route.repository.StopRepository stopRepository;
 
     @Override
     public Page<Trip> list(TripSearchCriteria criteria, AuthenticatedUser principal, Pageable pageable) {
@@ -150,11 +151,8 @@ public class TripServiceImpl implements TripService {
         }
 
         assertDirectionConsistent(route, request.direction());
-        assertNoVehicleConflict(vehicle.getId(), request.businessDate(), request.direction(), null);
-        assertNoDriverConflict(driver.getId(), request.businessDate(), request.direction(), null);
-        if (hostess != null) {
-            assertNoHostessConflict(hostess.getId(), request.businessDate(), request.direction(), null);
-        }
+        assertNoCrewOverlap(null, request.businessDate(), request.direction(), route, request.plannedStartTime(),
+                vehicle.getId(), driver.getId(), hostess == null ? null : hostess.getId());
 
         Trip trip = new Trip();
         trip.setRoute(route);
@@ -196,13 +194,11 @@ public class TripServiceImpl implements TripService {
         if (request.vehicleId() != null && !request.vehicleId().equals(trip.getVehicle().getId())) {
             Vehicle vehicle = vehicleRepository.findById(request.vehicleId())
                     .orElseThrow(() -> new BadRequestException("Belirtilen vehicleId'ye sahip araç bulunamadı."));
-            assertNoVehicleConflict(vehicle.getId(), trip.getBusinessDate(), trip.getDirection(), trip.getId());
             trip.setVehicle(vehicle);
         }
         if (request.driverId() != null && !request.driverId().equals(trip.getDriver().getId())) {
             Driver driver = driverRepository.findById(request.driverId())
                     .orElseThrow(() -> new BadRequestException("Belirtilen driverId'ye sahip şoför bulunamadı."));
-            assertNoDriverConflict(driver.getId(), trip.getBusinessDate(), trip.getDirection(), trip.getId());
             trip.setDriver(driver);
         }
         if (Boolean.TRUE.equals(request.removeHostess())) {
@@ -211,12 +207,19 @@ public class TripServiceImpl implements TripService {
                 && (trip.getHostess() == null || !request.hostessId().equals(trip.getHostess().getId()))) {
             Hostess hostess = hostessRepository.findById(request.hostessId())
                     .orElseThrow(() -> new BadRequestException("Belirtilen hostessId'ye sahip hostes bulunamadı."));
-            assertNoHostessConflict(hostess.getId(), trip.getBusinessDate(), trip.getDirection(), trip.getId());
             trip.setHostess(hostess);
         }
         if (request.plannedStartTime() != null) {
             trip.setPlannedStartTime(request.plannedStartTime());
         }
+        // V22: atama ya da saat değiştiyse çakışma, güncel değerlerle tek seferde denetlenir.
+        boolean crewOrTimeChanged = !Objects.equals(previousTime, trip.getPlannedStartTime())
+                || !previousVehicleId.equals(trip.getVehicle().getId())
+                || previousDriverUser != trip.getDriver().getUser()
+                || previousHostessUser != (trip.getHostess() == null ? null : trip.getHostess().getUser());
+        if (crewOrTimeChanged) assertNoCrewOverlap(trip.getId(), trip.getBusinessDate(), trip.getDirection(), trip.getRoute(),
+                trip.getPlannedStartTime(), trip.getVehicle().getId(), trip.getDriver().getId(),
+                trip.getHostess() == null ? null : trip.getHostess().getId());
 
         Trip saved = initializeView(tripRepository.saveAndFlush(trip));
         String label = TripLabels.describe(saved);
@@ -345,36 +348,67 @@ public class TripServiceImpl implements TripService {
         }
     }
 
-    private void assertNoVehicleConflict(Long vehicleId, LocalDate businessDate, RouteDirection direction,
-            Long excludingTripId) {
-        boolean conflict = excludingTripId == null
-                ? tripRepository.existsByVehicleIdAndBusinessDateAndDirection(vehicleId, businessDate, direction)
-                : tripRepository.existsByVehicleIdAndBusinessDateAndDirectionAndIdNot(
-                        vehicleId, businessDate, direction, excludingTripId);
-        if (conflict) {
-            throw new ConflictException("Bu araç, bu tarih ve yönde zaten başka bir sefere atanmış.");
+    /** Seferin zaman aralığı (dahil). {@code null} = hesaplanamadı (durak, hedef saat ve planlanan çıkış yok). */
+    private record Window(LocalTime start, LocalTime end) {
+        boolean overlaps(Window o) {
+            return !start.isAfter(o.end) && !o.start.isAfter(end);
+        }
+
+        String label() {
+            return TripLabels.time(start) + "–" + TripLabels.time(end);
         }
     }
 
-    private void assertNoDriverConflict(Long driverId, LocalDate businessDate, RouteDirection direction,
-            Long excludingTripId) {
-        boolean conflict = excludingTripId == null
-                ? tripRepository.existsByDriverIdAndBusinessDateAndDirection(driverId, businessDate, direction)
-                : tripRepository.existsByDriverIdAndBusinessDateAndDirectionAndIdNot(
-                        driverId, businessDate, direction, excludingTripId);
-        if (conflict) {
-            throw new ConflictException("Bu şoför, bu tarih ve yönde zaten başka bir sefere atanmış.");
+    /**
+     * V22: aralık = güzergâhın durak saatleri, hedef saat ve seferin planlanan çıkışının en erkeni ile en geçi arası.
+     * Toplamada hedef saat okula varış (genelde aralığın sonu), Dağıtımda okuldan çıkıştır (genelde başı).
+     */
+    private Window windowOf(Route route, LocalTime plannedStart) {
+        List<LocalTime> times = new ArrayList<>();
+        stopRepository.findByRouteIdOrderBySequenceNoAsc(route.getId()).forEach(st -> times.add(st.getPlannedTime()));
+        if (route.getTargetTime() != null) {
+            times.add(route.getTargetTime());
         }
+        if (plannedStart != null) {
+            times.add(plannedStart);
+        }
+        if (times.isEmpty()) {
+            return null;
+        }
+        LocalTime min = times.stream().min(LocalTime::compareTo).orElseThrow();
+        LocalTime max = times.stream().max(LocalTime::compareTo).orElseThrow();
+        return new Window(min, max);
     }
 
-    private void assertNoHostessConflict(Long hostessId, LocalDate businessDate, RouteDirection direction,
-            Long excludingTripId) {
-        boolean conflict = excludingTripId == null
-                ? tripRepository.existsByHostessIdAndBusinessDateAndDirection(hostessId, businessDate, direction)
-                : tripRepository.existsByHostessIdAndBusinessDateAndDirectionAndIdNot(
-                        hostessId, businessDate, direction, excludingTripId);
-        if (conflict) {
-            throw new ConflictException("Bu hostes, bu tarih ve yönde zaten başka bir sefere atanmış.");
+    /**
+     * V22 (eski "aynı gün + aynı yön" tekil kısıtlarının yerine): aynı araç, şoför ya da hostes aynı gün zaman
+     * aralığı örtüşen iki (iptal edilmemiş) sefere atanamaz. Aralığı hesaplanamayan seferlerde eski kural geçerlidir:
+     * aynı yön = çakışma. SERIALIZABLE transaction içinde çağrılır (eşzamanlı ekleme 40001 → 409).
+     */
+    private void assertNoCrewOverlap(Long excludingTripId, LocalDate businessDate, RouteDirection direction, Route route,
+            LocalTime plannedStart, Long vehicleId, Long driverId, Long hostessId) {
+        Window mine = windowOf(route, plannedStart);
+        for (Trip other : tripRepository.findByBusinessDateAndStatusNot(businessDate, TripStatus.CANCELLED)) {
+            if (other.getId().equals(excludingTripId)) {
+                continue;
+            }
+            boolean sameVehicle = other.getVehicle().getId().equals(vehicleId);
+            boolean sameDriver = other.getDriver().getId().equals(driverId);
+            boolean sameHostess = hostessId != null && other.getHostess() != null
+                    && other.getHostess().getId().equals(hostessId);
+            if (!sameVehicle && !sameDriver && !sameHostess) {
+                continue;
+            }
+            Window theirs = windowOf(other.getRoute(), other.getPlannedStartTime());
+            boolean clash = mine == null || theirs == null
+                    ? other.getDirection() == direction
+                    : mine.overlaps(theirs);
+            if (!clash) {
+                continue;
+            }
+            String when = theirs == null ? "aynı yönde" : "saatleri çakışan (" + theirs.label() + ")";
+            String who = sameVehicle ? "Bu araç" : sameDriver ? "Bu şoför" : "Bu hostes";
+            throw new ConflictException(who + ", bu tarihte " + when + " başka bir sefere atanmış.");
         }
     }
 

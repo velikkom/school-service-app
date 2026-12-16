@@ -9,7 +9,7 @@ import { formatClock, formatRelativeDateTime, formatTime } from "@/lib/formattin
 import { stopProgress } from "@/features/trips/lib/fieldUtils";
 import styles from "@/features/trips/style/trips.module.scss";
 
-/** Yön rozeti (Gidiş / Dönüş) + isteğe bağlı saat. */
+/** Yön rozeti (Toplama / Dağıtım) + isteğe bağlı saat. */
 export function DirectionBadge({ direction, time, long = false }) {
   const d = labelOf("direction", direction);
   const text = long ? d.label : d.short ?? d.label;

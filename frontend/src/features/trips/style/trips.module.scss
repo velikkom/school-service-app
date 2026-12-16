@@ -656,3 +656,33 @@
   width: 100%;
   overflow-x: auto;
 }
+
+/* V22 güzergâh haritası */
+.nextStopName {
+  font-size: var(--fs-lg);
+}
+
+.nextStopNote {
+  display: inline-flex;
+  gap: var(--s2);
+  align-items: center;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-md);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-weight: 600;
+}
+
+.stopList {
+  margin: var(--s3) 0 0;
+  padding-left: var(--s5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+}
+
+.stopNext {
+  font-weight: 700;
+  color: var(--brand-strong);
+}

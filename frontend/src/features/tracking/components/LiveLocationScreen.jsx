@@ -1,6 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useQueries } from "@tanstack/react-query";
+import TripRouteMap from "@/features/trips/components/TripRouteMap";
+import { trackingKeys } from "@/features/tracking/hooks/useLatestLocation";
+import { trackingService } from "@/features/tracking/service/trackingService";
 import Link from "next/link";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import PageMeta from "@/components/layout/PageMeta";
@@ -17,6 +22,37 @@ import { labelOf } from "@/lib/formatting/labels";
 import { toList } from "@/lib/http/page";
 import LiveTripItem from "./LiveTripItem";
 import styles from "./LiveLocationScreen.module.scss";
+
+const RouteMap = dynamic(() => import("@/components/map/RouteMap"), { ssr: false });
+
+/** V22 operasyon haritası: yoldaki tüm araçlar tek haritada (konumlar seferlerin 15 sn'lik sorgularıyla paylaşılır). */
+function FleetMap({ trips }) {
+  const results = useQueries({
+    queries: trips.map((t) => ({
+      queryKey: trackingKeys.latest(t.id),
+      refetchInterval: 15_000,
+      queryFn: async () => {
+        try {
+          return await trackingService.latest(t.id);
+        } catch (err) {
+          if (err?.status === 404) return null;
+          throw err;
+        }
+      },
+    })),
+  });
+  const vehicles = trips
+    .map((t, i) => {
+      const l = results[i]?.data;
+      return l ? { lat: l.lat, lng: l.lng, offline: l.isOffline, label: `${t.vehiclePlate ?? ""} · ${t.routeName ?? ""}` } : null;
+    })
+    .filter(Boolean);
+  return (
+    <Card title="Operasyon haritası" subtitle={`${vehicles.length}/${trips.length} araçtan konum var`}>
+      <RouteMap vehicles={vehicles} height={320} fitKey={`fleet-${vehicles.length > 0}`} ariaLabel="Yoldaki araçlar" />
+    </Card>
+  );
+}
 
 const liveTripsKey = (date) => ["trips", "list", { businessDate: date, status: "IN_PROGRESS", size: 100 }];
 
@@ -39,10 +75,11 @@ function SelectedTripPanel({ trip }) {
           Sefer detayı <i className="pi pi-chevron-right" aria-hidden="true" />
         </Link>
       }
-      footer={<span className={styles.foot}>Yalnızca son konum gösterilir; tahmini varış ve iz geçmişi API&apos;de yok.</span>}
+      footer={<span className={styles.foot}>Aracın son konumu gösterilir; tahmini varış ve iz geçmişi yoktur.</span>}
     >
       <div className="stack-lg">
-        <LocationPanel location={location ?? null} state={state} tripStatus={trip.status} onRetry={loc.refetch} />
+        <TripRouteMap trip={trip} location={location ?? null} />
+        <LocationPanel location={location ?? null} state={state} tripStatus={trip.status} onRetry={loc.refetch} compact />
         <DefinitionList
           items={[
             ["Araç", <VehiclePlate key="p" plate={trip.vehiclePlate} />],
@@ -119,6 +156,8 @@ export default function LiveLocationScreen() {
           }
         />
       ) : (
+        <div className="stack-lg">
+        <FleetMap trips={trips} />
         <div className={styles.split}>
           <Card title="Yoldaki seferler" subtitle={`${trips.length} sefer`} padded={false} footer={<span className={styles.foot}>Liste 30 sn, konumlar 15 sn&apos;de bir yenilenir.</span>}>
             <div className={styles.list}>
@@ -128,6 +167,7 @@ export default function LiveLocationScreen() {
             </div>
           </Card>
           <div ref={panelRef}>{selected && <SelectedTripPanel trip={selected} />}</div>
+        </div>
         </div>
       )}
     </>

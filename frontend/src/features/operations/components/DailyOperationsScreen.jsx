@@ -18,8 +18,8 @@ import styles from "../style/operations.module.scss";
 
 const DIRECTION_FILTERS = [
   { value: "ALL", label: "Tümü" },
-  { value: "MORNING", label: "Gidiş" },
-  { value: "AFTERNOON", label: "Dönüş" },
+  { value: "MORNING", label: "Toplama" },
+  { value: "AFTERNOON", label: "Dağıtım" },
 ];
 
 const QUEUES = [

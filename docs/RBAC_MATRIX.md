@@ -47,6 +47,7 @@ Durum kodları: ✅ izinli (tam) · 🟡 izinli (sadece kendi/atanmış kapsam) 
 | GET/PUT /api/drivers/{id}/vehicles (şoförün sabit araçları — 2026-12-13) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | /api/routes/** | ✅ | 🟡 (kendi atanmış güzergâh, salt okunur — `GET` liste/detay) | 🟡 (kendi atanmış güzergâh, salt okunur — `GET` liste/detay) | ❌ | ❌ |
 | /api/routes/{id}/stops/** (durak CRUD) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| POST /api/routes/{id}/stops/merge (V22, "Tek durakta birleştir") | ✅ | ❌ | ❌ | ❌ | ❌ |
 | GET /api/routes/{id}/stops, GET /api/routes/{id}/stops/{stopId} (durak liste/detay) | ✅ | 🟡 (kendi atanmış güzergâhın durakları, salt okunur) | 🟡 (kendi atanmış güzergâhın durakları, salt okunur) | ❌ | ❌ |
 | /api/assignments/** (öğrenci-güzergâh/durak) | ✅ | ❌ | ❌ | 🟡 (kendi çocuklarının ataması, salt okunur) | 🟡 (kendi ataması, salt okunur) |
 | /api/trips/** (sefer CRUD/yönetim) | ✅ | 🟡 (kendi atanmış sefer) | 🟡 (kendi atanmış sefer) | 🟡 (çocuğunun seferi, salt okunur) | 🟡 (kendi seferi, salt okunur) |

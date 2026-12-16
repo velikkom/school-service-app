@@ -81,6 +81,7 @@ public class RouteServiceImpl implements RouteService {
         Route route = new Route();
         route.setName(request.name());
         route.setDirection(request.direction());
+        route.setTargetTime(request.targetTime());
         route.setActive(true);
         return routeRepository.save(route);
     }

@@ -122,7 +122,7 @@ class RouteControllerTest extends AbstractIntegrationTest {
     @Test
     void createRoute_asAdmin_returns200() {
         User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
-        RouteCreateRequest request = new RouteCreateRequest("Yeni Güzergah " + UUID.randomUUID(), RouteDirection.MORNING);
+        RouteCreateRequest request = new RouteCreateRequest("Yeni Güzergah " + UUID.randomUUID(), RouteDirection.MORNING, null);
 
         ResponseEntity<RouteResponse> response = restTemplate().exchange(
                 "/api/routes", HttpMethod.POST, new HttpEntity<>(request, authHeaderFor(admin)), RouteResponse.class);
@@ -137,7 +137,7 @@ class RouteControllerTest extends AbstractIntegrationTest {
     @Test
     void adminCrud_getListAndUpdate_succeeds() {
         User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
-        RouteCreateRequest createRequest = new RouteCreateRequest("Güncellenecek Güzergah " + UUID.randomUUID(), RouteDirection.AFTERNOON);
+        RouteCreateRequest createRequest = new RouteCreateRequest("Güncellenecek Güzergah " + UUID.randomUUID(), RouteDirection.AFTERNOON, null);
         ResponseEntity<RouteResponse> createResponse = restTemplate().exchange(
                 "/api/routes", HttpMethod.POST, new HttpEntity<>(createRequest, authHeaderFor(admin)), RouteResponse.class);
         Long routeId = createResponse.getBody().id();
@@ -159,7 +159,7 @@ class RouteControllerTest extends AbstractIntegrationTest {
         assertThat(listResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(listResponse.getBody()).contains("\"id\":" + routeId);
 
-        RouteUpdateRequest updateRequest = new RouteUpdateRequest("Güncellenmiş Ad", RouteDirection.MORNING, false);
+        RouteUpdateRequest updateRequest = new RouteUpdateRequest("Güncellenmiş Ad", RouteDirection.MORNING, false, null);
         ResponseEntity<RouteResponse> updateResponse = restTemplate().exchange(
                 "/api/routes/" + routeId, HttpMethod.PATCH, new HttpEntity<>(updateRequest, authHeaderFor(admin)), RouteResponse.class);
         assertThat(updateResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -174,7 +174,7 @@ class RouteControllerTest extends AbstractIntegrationTest {
             User user = TestUsers.createUser(userRepository, passwordEncoder, role, true);
             ResponseEntity<ApiError> response = restTemplate().exchange(
                     "/api/routes", HttpMethod.POST,
-                    new HttpEntity<>(new RouteCreateRequest("X " + UUID.randomUUID(), RouteDirection.MORNING), authHeaderFor(user)),
+                    new HttpEntity<>(new RouteCreateRequest("X " + UUID.randomUUID(), RouteDirection.MORNING, null), authHeaderFor(user)),
                     ApiError.class);
             assertThat(response.getStatusCode()).as("role=%s", role).isEqualTo(HttpStatus.FORBIDDEN);
         }

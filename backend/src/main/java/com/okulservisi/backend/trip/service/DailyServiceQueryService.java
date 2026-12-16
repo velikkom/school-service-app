@@ -91,6 +91,9 @@ public class DailyServiceQueryService {
                 parent && notice == null && open && noAttendance,
                 parent && notice != null && open && noAttendance,
                 incident,
-                trip.getCancellationReason());
+                trip.getCancellationReason(),
+                assignment.getStop().getLatitude() == null ? null : assignment.getStop().getLatitude().doubleValue(),
+                assignment.getStop().getLongitude() == null ? null : assignment.getStop().getLongitude().doubleValue(),
+                assignment.getStop().getNote());
     }
 }

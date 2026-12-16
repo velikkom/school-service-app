@@ -10,6 +10,7 @@ import { useLatestLocation } from "@/features/tracking/hooks/useLatestLocation";
 import { formatClock } from "@/lib/formatting/date";
 import { errorMessage } from "@/lib/http/apiError";
 import { useSendLocation } from "@/features/trips/action/useTripActions";
+import TripRouteMap from "./TripRouteMap";
 import styles from "@/features/trips/style/trips.module.scss";
 
 const SHARE_INTERVAL_MS = 15_000;
@@ -125,7 +126,8 @@ export default function LocationTab({ trip, mode }) {
 
   return (
     <div className="stack-lg">
-      <LocationPanel location={latest.data ?? null} tripStatus={trip.status} state={state} onRetry={latest.refetch} />
+      <TripRouteMap trip={trip} location={inProgress ? latest.data ?? null : null} />
+      <LocationPanel location={latest.data ?? null} tripStatus={trip.status} state={state} onRetry={latest.refetch} compact />
       {canShare ? (
         inProgress ? (
           <LocationShare trip={trip} />

@@ -76,11 +76,15 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
 - **hostess**(id, user_id FK UNIQUE, is_active)
 
 ## Güzergâh / Durak / Atama
-- **route**(id, name, direction CHECK IN ('MORNING','AFTERNOON'), is_active)
+- **route**(id, name, direction CHECK IN ('MORNING','AFTERNOON'), target_time NULL, is_active) — V22 (2026-12-16):
+  MORNING = Toplama (ev → okul), AFTERNOON = Dağıtım (okul → ev); `target_time` Toplamada okula varış, Dağıtımda
+  okuldan çıkış saati.
 - **stop**(id, route_id FK, name, sequence_no, planned_time, kind, address_key NULL, address_text NULL) —
   UNIQUE(route_id, sequence_no). V20 (2026-12-13): `kind` CHECK IN ('HOME','MANUAL'); HOME = öğrenci adresinden
   otomatik ev durağı (`address_key` = normalize il|ilçe|mahalle|adres SHA-256, zorunlu), partial UNIQUE
-  (route_id, address_key) WHERE kind='HOME' → kardeşler aynı durağı paylaşır.
+  (route_id, address_key) WHERE kind='HOME' → kardeşler aynı durağı paylaşır. V22 (2026-12-16): `latitude`,
+  `longitude` NUMERIC(9,6) NULL (ikisi birlikte, aralık CHECK'li) ve `note` VARCHAR(300) NULL (şoföre tarif notu);
+  "Tek durakta birleştir" atamaları tek MANUAL durağa taşır, boşalan durakları siler.
 - **student_route_assignment**(id, student_id FK, route_id FK, stop_id FK, direction, valid_from,
   valid_to NULL, created_at)
   - Çakışma kontrolü: aynı student_id+direction için `valid_from/valid_to` aralığı overlap eden ikinci
@@ -90,8 +94,11 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
 - **trip**(id, route_id FK, vehicle_id FK, driver_id FK, hostess_id FK NULL, business_date, direction,
   status CHECK IN ('PLANNED','IN_PROGRESS','COMPLETED','CANCELLED'), started_at NULL, completed_at NULL,
   version int — optimistic locking)
-  - UNIQUE(vehicle_id, business_date, direction), UNIQUE(driver_id, business_date, direction) — aynı
-    araç/şoför aynı gün aynı yönde ikinci sefere atanamaz (basit ve yeterli çakışma önleme kuralı).
+  - V22 (2026-12-16): eski UNIQUE(vehicle_id, business_date, direction) / UNIQUE(driver_id, business_date,
+    direction) kaldırıldı (ikili öğretimde aynı yönde iki sefer olabilir). Çakışma **uygulama seviyesinde**
+    (SERIALIZABLE) denetlenir: aynı araç/şoför/hostes aynı gün saat aralığı örtüşen iki iptal edilmemiş sefere
+    atanamaz; aralık = durak saatleri + güzergâh hedef saati + planlanan çıkış. İndeksler:
+    idx_trip_vehicle_date, idx_trip_driver_date.
 - **attendance_event**(id, trip_id FK, student_id FK, event_type CHECK IN ('BOARDING','DROPOFF','ABSENCE'),
   recorded_at timestamptz, recorded_by_user_id FK, reason NULL, is_correction bool default false,
   corrected_event_id FK NULL)

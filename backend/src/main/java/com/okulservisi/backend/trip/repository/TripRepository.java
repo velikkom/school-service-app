@@ -91,4 +91,8 @@ public interface TripRepository extends JpaRepository<Trip, Long>, JpaSpecificat
     long countByBusinessDate(LocalDate businessDate);
 
     long countByBusinessDateAndStatus(LocalDate businessDate, TripStatus status);
+
+    /** V22 çakışma denetimi: o günün iptal edilmemiş seferleri (araç/şoför/hostes/güzergâh ile). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"vehicle", "driver", "hostess", "route"})
+    List<Trip> findByBusinessDateAndStatusNot(LocalDate businessDate, TripStatus status);
 }

@@ -47,7 +47,7 @@ test("atama panosu: mahalle toplu seçimi, sabah/akşam ayrı, sürükle-bırak 
   await expect(page.locator("tr", { hasText: `Pano Can ${tag}` }).getByText("Servisi yok")).toBeVisible();
 
   // Akşam ayrı yönetilir: sabah ataması akşamda görünmez; Can sürüklenip akşam güzergâhına bırakılır.
-  await page.getByRole("button", { name: "Dönüş (akşam)" }).click();
+  await page.getByRole("button", { name: "Dağıtım (okul → ev)" }).click();
   await page.getByLabel("Öğrenci ara").fill(tag);
   await expect(page.locator("tr", { hasText: `Pano Ayşe ${tag}` }).getByText("Servisi yok")).toBeVisible();
   const handle = page.locator("tr", { hasText: `Pano Can ${tag}` }).locator("[draggable=true]");
