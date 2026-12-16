@@ -6,6 +6,7 @@ import { InputText } from "primereact/inputtext";
 import { SelectButton } from "primereact/selectbutton";
 import Field, { FormGrid } from "@/components/ui/Field";
 import Notice from "@/components/ui/Notice";
+import PhoneInput from "@/components/ui/PhoneInput";
 
 const MODES = [
   { value: "existing", label: "Mevcut hesap" },
@@ -80,7 +81,7 @@ export default function AccountPicker({ control, register, errors, mode, userOpt
               <InputText type="email" inputMode="email" autoComplete="off" {...register("email")} />
             </Field>
             <Field label="Telefon" error={errors.phone?.message}>
-              <InputText type="tel" inputMode="tel" {...register("phone")} />
+              <PhoneInput {...register("phone")} />
             </Field>
           </FormGrid>
         </>

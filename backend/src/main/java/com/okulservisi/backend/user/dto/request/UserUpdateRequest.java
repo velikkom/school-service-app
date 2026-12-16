@@ -1,5 +1,6 @@
 package com.okulservisi.backend.user.dto.request;
 
+import com.okulservisi.backend.common.validation.ValidTrPhone;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Pattern;
 import com.okulservisi.backend.user.entity.Role;
@@ -12,7 +13,7 @@ import com.okulservisi.backend.user.entity.Role;
 public record UserUpdateRequest(
         @Size(max = 150, message = "Ad soyad en fazla 150 karakter olabilir.")
         @Pattern(regexp = "(?s).*\\S.*", message = "Ad soyad boş olamaz.") String fullName,
-        @Size(max = 20, message = "Telefon en fazla 20 karakter olabilir.") String phone,
+        @ValidTrPhone String phone,
         Role role,
         Boolean isActive) {
 }

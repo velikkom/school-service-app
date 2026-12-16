@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { phoneSchema } from "@/lib/formatting/phone";
 
 const licenseNo = z.string().trim().min(1, "Ehliyet numarası zorunludur.").max(50, "Ehliyet numarası en fazla 50 karakter olabilir.");
 
@@ -12,7 +13,7 @@ export const driverSchema = z
     userId: z.string(),
     fullName: z.string().trim(),
     email: z.string().trim(),
-    phone: z.string().trim().max(20, "Telefon en fazla 20 karakter olabilir."),
+    phone: phoneSchema,
     licenseNo,
   })
   .superRefine((v, ctx) => {

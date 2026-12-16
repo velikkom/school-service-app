@@ -62,6 +62,15 @@ Response zarfı:
 - `PaymentStatus`: `COMPLETED`, `CANCELLED`
 - `NotificationChannel`: `IN_APP`, `EMAIL`
 
+### Telefon alanları (2026-12-13)
+
+Tüm `phone` / `parentPhone` alanları Türkiye kuralına uyar: baştaki `0` veya `+90` hariç **10 hane**
+(cep ve sabit hat). İstekte boşluk, tire, nokta, parantez ve `0` / `+90` / `0090` öneki kabul edilir;
+kural dışı değer `400 VALIDATION_ERROR` döner. Sunucu numarayı `0XXXXXXXXXX` (ör. `05321234567`)
+olarak saklar ve döner; boş metin `null` olarak saklanır. Gösterim biçimi istemcide üretilir:
+yurt içi `0 532 123 45 67`, uluslararası `+90 532 123 45 67` (bloklar arasında yalnızca boşluk).
+`GET /api/parents?q=` telefon aramasında da aynı önek/ayraç temizliği uygulanır.
+
 ---
 
 ## 1. Auth (`/api/auth`)

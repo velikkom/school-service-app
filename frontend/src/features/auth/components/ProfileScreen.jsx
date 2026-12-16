@@ -24,6 +24,7 @@ import { authService } from "../service/authService";
 import { changePasswordSchema, PASSWORD_HELP } from "../schemas/authSchemas";
 import PasswordField from "./PasswordField";
 import styles from "../style/profile.module.scss";
+import { formatPhone } from "@/lib/formatting/phone";
 
 const profileLoaders = {
   DRIVER: () => driversService.me(),
@@ -36,7 +37,7 @@ function RoleProfile({ role, data }) {
   if (!data) return <p className="muted">Bu hesaba bağlı bir {ROLE_LABELS[role]?.toLocaleLowerCase("tr")} kaydı bulunamadı.</p>;
   if (role === "DRIVER") return <DefinitionList items={[["Ehliyet no", data.licenseNo], ["Durum", <StatusBadge key="s" group="active" value={String(data.isActive)} />]]} />;
   if (role === "HOSTESS") return <DefinitionList items={[["Durum", <StatusBadge key="s" group="active" value={String(data.isActive)} />]]} />;
-  if (role === "PARENT") return <DefinitionList items={[["Ad soyad", data.fullName], ["Telefon", data.phone || "—"]]} />;
+  if (role === "PARENT") return <DefinitionList items={[["Ad soyad", data.fullName], ["Telefon", formatPhone(data.phone)]]} />;
   return (
     <DefinitionList
       items={[

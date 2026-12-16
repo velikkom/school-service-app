@@ -40,6 +40,7 @@ import { RELATION_OPTIONS, linkSchema, relationLabel } from "@/features/students
 import { StudentFormDialog, useDeactivateStudent } from "./StudentManagementScreen";
 import StudentAccountCard from "./StudentAccountCard";
 import styles from "../style/students.module.scss";
+import { formatPhone } from "@/lib/formatting/phone";
 
 const TABS = [
   { key: "bilgiler", label: "Bilgiler", icon: "pi pi-id-card" },
@@ -133,7 +134,7 @@ function InfoTab({ s }) {
 
 function ParentsTab({ student }) {
   const linksQuery = useQuery({ queryKey: studentKeys.links(student.id), queryFn: () => parentsService.links({ studentId: student.id }) });
-  const parents = useLookup(["parents"], () => parentsService.list({ size: 100, sort: "fullName,asc" }), { label: (p) => `${p.fullName}${p.phone ? ` · ${p.phone}` : ""}` });
+  const parents = useLookup(["parents"], () => parentsService.list({ size: 100, sort: "fullName,asc" }), { label: (p) => `${p.fullName}${p.phone ? ` · ${formatPhone(p.phone)}` : ""}` });
   const [open, setOpen] = useState(false);
   const revoke = useEntityMutation((linkId) => parentsService.revokeLink(linkId), [["parent-links"]]);
   const parentOf = (pid) => parents.byId.get(String(pid));
@@ -164,7 +165,7 @@ function ParentsTab({ student }) {
             key: "parent",
             header: "Veli",
             main: true,
-            body: (l) => <MainCell title={parentOf(l.parentId)?.fullName ?? `Veli #${l.parentId}`} sub={parentOf(l.parentId)?.phone} href={`/veliler/${l.parentId}`} />,
+            body: (l) => <MainCell title={parentOf(l.parentId)?.fullName ?? `Veli #${l.parentId}`} sub={formatPhone(parentOf(l.parentId)?.phone, null)} href={`/veliler/${l.parentId}`} />,
           },
           { key: "rel", header: "Yakınlık", body: (l) => relationLabel(l.relationType) },
           {

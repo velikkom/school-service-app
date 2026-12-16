@@ -22,6 +22,7 @@ import { toList } from "@/lib/http/page";
 import { broadcastSchema, toBroadcastBody } from "../schemas/broadcastSchema";
 import { useBroadcast } from "../action/useBroadcast";
 import styles from "../style/notifications.module.scss";
+import { formatPhone } from "@/lib/formatting/phone";
 
 const PICKER_LIMIT = 100;
 
@@ -74,7 +75,7 @@ export default function BroadcastScreen() {
     staleTime: 5 * 60_000,
   });
 
-  const parentOptions = toList(parents.data).map((p) => ({ value: p.id, label: p.phone ? `${p.fullName} · ${p.phone}` : p.fullName }));
+  const parentOptions = toList(parents.data).map((p) => ({ value: p.id, label: p.phone ? `${p.fullName} · ${formatPhone(p.phone)}` : p.fullName }));
   const studentOptions = toList(students.data)
     .filter((s) => s.isActive !== false)
     .map((s) => ({ value: s.id, label: s.schoolName ? `${s.fullName} · ${s.schoolName}` : s.fullName }));

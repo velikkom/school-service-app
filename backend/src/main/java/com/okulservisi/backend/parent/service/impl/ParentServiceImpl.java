@@ -1,5 +1,6 @@
 package com.okulservisi.backend.parent.service.impl;
 
+import com.okulservisi.backend.common.validation.TrPhone;
 import com.okulservisi.backend.common.crypto.SensitiveDataCipher;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
@@ -57,7 +58,7 @@ public class ParentServiceImpl implements ParentService {
         Parent parent = new Parent();
         parent.setUser(user);
         parent.setFullName(request.fullName());
-        parent.setPhone(request.phone());
+        parent.setPhone(TrPhone.normalize(request.phone()));
         parent.setTcNo(request.tcNo());
         return parentRepository.save(parent);
     }
@@ -68,6 +69,9 @@ public class ParentServiceImpl implements ParentService {
         Parent parent = getById(id);
         assertTcNoAvailable(request.tcNo(), id);
         parentMapper.updateFromRequest(parent, request);
+        if (request.phone() != null) {
+            parent.setPhone(TrPhone.normalize(request.phone()));
+        }
         return parentRepository.save(parent);
     }
 

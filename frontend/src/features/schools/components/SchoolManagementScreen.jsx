@@ -22,6 +22,8 @@ import { toList } from "@/lib/http/page";
 import { schoolsService } from "@/features/schools/service/schoolsService";
 import { SCHOOL_INVALIDATE, schoolKeys } from "@/features/schools/hooks/keys";
 import { SCHOOL_DEFAULTS, schoolSchema } from "@/features/schools/schemas/schoolSchema";
+import PhoneInput from "@/components/ui/PhoneInput";
+import { formatPhone, phoneFormValue } from "@/lib/formatting/phone";
 
 /** /okullar (ADMIN) — okul listesi + yeni/düzenle dialogu, pasife alma. */
 export default function SchoolManagementScreen() {
@@ -77,7 +79,7 @@ function SchoolList() {
         emptyAction={<Button label="Yeni okul" icon="pi pi-plus" onClick={dlg.openNew} />}
         columns={[
           { key: "name", header: "Okul", main: true, body: (s) => <MainCell title={s.name} sub={s.address} /> },
-          { key: "phone", header: "Telefon", body: (s) => s.phone || "—" },
+          { key: "phone", header: "Telefon", body: (s) => formatPhone(s.phone) },
           {
             key: "status",
             header: "Durum",
@@ -127,7 +129,7 @@ function SchoolForm({ record, editId, onHide }) {
   } = useForm({
     resolver: zodResolver(schoolSchema),
     defaultValues: record
-      ? { name: record.name ?? "", address: record.address ?? "", phone: record.phone ?? "", isActive: Boolean(record.isActive) }
+      ? { name: record.name ?? "", address: record.address ?? "", phone: phoneFormValue(record.phone), isActive: Boolean(record.isActive) }
       : SCHOOL_DEFAULTS,
   });
   const save = useEntityMutation((body) => (isEdit ? schoolsService.update(editId, body) : schoolsService.create(body)), SCHOOL_INVALIDATE);
@@ -166,7 +168,7 @@ function SchoolForm({ record, editId, onHide }) {
           <InputText {...register("address")} />
         </Field>
         <Field label="Telefon" error={errors.phone?.message}>
-          <InputText type="tel" inputMode="tel" {...register("phone")} />
+          <PhoneInput {...register("phone")} />
         </Field>
         {isEdit && (
           <Field label="Aktif" htmlFor="school-active" help="Pasif okul veli sihirbazında görünmez.">

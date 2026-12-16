@@ -25,6 +25,8 @@ import { parentsService } from "@/features/parents/service/parentsService";
 import { usersService } from "@/features/users/service/usersService";
 import { PARENT_INVALIDATE, parentKeys } from "@/features/parents/hooks/keys";
 import { parentSchema, parentUpdateSchema } from "@/features/parents/schemas/parentSchema";
+import PhoneInput from "@/components/ui/PhoneInput";
+import { formatPhone, phoneFormValue } from "@/lib/formatting/phone";
 
 /** PARENT rolündeki kullanıcılar (e-posta eşlemesi + hesap seçimi). */
 export function useParentUsers() {
@@ -68,7 +70,7 @@ function ParentList() {
         emptyAction={<Button label="Yeni veli" icon="pi pi-plus" onClick={dlg.openNew} />}
         columns={[
           { key: "name", header: "Veli", main: true, body: (p) => <MainCell title={p.fullName} sub={users.byId.get(String(p.userId))?.email} href={`/veliler/${p.id}`} /> },
-          { key: "phone", header: "Telefon", body: (p) => p.phone || "—" },
+          { key: "phone", header: "Telefon", body: (p) => formatPhone(p.phone) },
           { key: "tc", header: "T.C. kimlik", body: (p) => <span className="mono">{p.tcNo || "—"}</span> },
         ]}
         rowActions={(p) => (
@@ -186,7 +188,7 @@ function ParentCreateForm({ onHide, users, takenUserIds }) {
           <InputText {...register("fullName")} />
         </Field>
         <Field label="Telefon" error={errors.phone?.message}>
-          <InputText type="tel" inputMode="tel" {...register("phone")} />
+          <PhoneInput {...register("phone")} />
         </Field>
         <Field label="T.C. kimlik" error={errors.tcNo?.message}>
           <InputText inputMode="numeric" maxLength={11} className="mono" {...register("tcNo")} />
@@ -205,7 +207,7 @@ function ParentEditForm({ record, onHide }) {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(parentUpdateSchema),
-    defaultValues: { fullName: record?.fullName ?? "", phone: record?.phone ?? "", tcNo: record?.tcNo ?? "" },
+    defaultValues: { fullName: record?.fullName ?? "", phone: phoneFormValue(record?.phone), tcNo: record?.tcNo ?? "" },
   });
   const save = useEntityMutation((body) => parentsService.update(record.id, body), PARENT_INVALIDATE);
   const onSubmit = handleSubmit(async (v) => {
@@ -226,7 +228,7 @@ function ParentEditForm({ record, onHide }) {
           <InputText {...register("fullName")} />
         </Field>
         <Field label="Telefon" error={errors.phone?.message}>
-          <InputText type="tel" inputMode="tel" {...register("phone")} />
+          <PhoneInput {...register("phone")} />
         </Field>
         <Field label="T.C. kimlik" error={errors.tcNo?.message}>
           <InputText inputMode="numeric" maxLength={11} className="mono" {...register("tcNo")} />

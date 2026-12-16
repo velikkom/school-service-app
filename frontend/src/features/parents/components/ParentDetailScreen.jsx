@@ -26,6 +26,7 @@ import { parentKeys } from "@/features/parents/hooks/keys";
 import { ParentFormDialog, useParentUsers } from "./ParentManagementScreen";
 
 import { RELATION_OPTIONS as RELATIONS, relationLabel } from "@/lib/formatting/labels";
+import { formatPhone } from "@/lib/formatting/phone";
 
 const linkSchema = z.object({
   studentId: z.string().min(1, "Öğrenci seçin."),
@@ -61,7 +62,7 @@ function ParentDetail({ id }) {
               >
                 <DefinitionList
                   items={[
-                    ["Telefon", p.phone || "—"],
+                    ["Telefon", formatPhone(p.phone)],
                     ["E-posta", u?.email ?? "—"],
                     ["T.C. kimlik", <span key="tc" className="mono">{p.tcNo || "—"}</span>],
                     ["Hesap", u ? <ActiveBadge key="acc" value={u.isActive} /> : "—"],

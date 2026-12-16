@@ -1,5 +1,6 @@
 package com.okulservisi.backend.enrollment.dto.request;
 
+import com.okulservisi.backend.common.validation.ValidTrPhone;
 import com.okulservisi.backend.student.entity.Gender;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -33,7 +34,7 @@ import java.time.LocalDate;
 public record EnrollmentCreateRequest(
         @NotNull(message = "schoolId zorunludur.") Long schoolId,
         @NotBlank(message = "relationType zorunludur.") String relationType,
-        @NotBlank(message = "parentPhone zorunludur.") String parentPhone,
+        @NotBlank(message = "parentPhone zorunludur.") @ValidTrPhone String parentPhone,
         @Valid @NotNull(message = "student zorunludur.") StudentPart student,
         @Valid @NotNull(message = "address zorunludur.") AddressPart address,
         Boolean contractAccepted) {

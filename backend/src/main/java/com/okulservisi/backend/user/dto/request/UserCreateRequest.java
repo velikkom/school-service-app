@@ -1,5 +1,6 @@
 package com.okulservisi.backend.user.dto.request;
 
+import com.okulservisi.backend.common.validation.ValidTrPhone;
 import com.okulservisi.backend.user.entity.Role;
 import jakarta.validation.constraints.Email;
 import com.okulservisi.backend.common.validation.ValidPassword;
@@ -13,7 +14,7 @@ import jakarta.validation.constraints.NotNull;
 public record UserCreateRequest(
         @NotBlank(message = "Ad soyad zorunludur.") String fullName,
         @NotBlank(message = "E-posta zorunludur.") @Email(message = "Geçerli bir e-posta giriniz.") String email,
-        String phone,
+        @ValidTrPhone String phone,
         @NotNull(message = "Rol zorunludur.") Role role,
         @ValidPassword String password) {
 }

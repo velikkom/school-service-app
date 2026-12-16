@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { phoneSchema } from "@/lib/formatting/phone";
 
 export const APPROVABLE_ROLES = ["PARENT", "DRIVER", "HOSTESS", "STUDENT", "ADMIN"];
 
-/** "Rol ver" formu: rol zorunlu; DRIVER'da ehliyet no zorunlu; telefon isteğe bağlı (≤ 20). */
+/** "Rol ver" formu: rol zorunlu; DRIVER'da ehliyet no zorunlu; telefon isteğe bağlı (TR kuralı, bkz. lib/formatting/phone). */
 export const registrationApproveSchema = z
   .object({
     role: z.enum(APPROVABLE_ROLES, { error: "Rol seçin." }),
-    phone: z.string().trim().max(20, "Telefon en fazla 20 karakter olabilir."),
+    phone: phoneSchema,
     licenseNo: z.string().trim().max(50, "Ehliyet no en fazla 50 karakter olabilir."),
   })
   .superRefine((v, ctx) => {

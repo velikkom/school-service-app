@@ -1,5 +1,6 @@
 package com.okulservisi.backend.auth.service.impl;
 
+import com.okulservisi.backend.common.validation.TrPhone;
 import com.okulservisi.backend.auth.entity.OAuthIdentity;
 import com.okulservisi.backend.auth.repository.OAuthIdentityRepository;
 import com.okulservisi.backend.auth.entity.RegistrationRequest;
@@ -204,7 +205,7 @@ public class RegistrationRequestServiceImpl implements RegistrationRequestServic
         User user = new User();
         user.setFullName(registrationRequest.getFirstName() + " " + registrationRequest.getLastName());
         user.setEmail(registrationRequest.getEmail());
-        user.setPhone(request.phone());
+        user.setPhone(TrPhone.normalize(request.phone()));
         user.setRole(request.role());
         user.setActive(true);
         // Y-1 geçişi: parolası doğrulama bağlantısıyla belirlenmemiş (V15 öncesi) taleplerde hesap
@@ -224,7 +225,7 @@ public class RegistrationRequestServiceImpl implements RegistrationRequestServic
                 Parent parent = new Parent();
                 parent.setUser(savedUser);
                 parent.setFullName(savedUser.getFullName());
-                parent.setPhone(request.phone());
+                parent.setPhone(savedUser.getPhone());
                 parentRepository.save(parent);
             }
             case DRIVER -> {

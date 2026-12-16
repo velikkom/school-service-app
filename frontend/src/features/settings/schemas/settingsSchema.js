@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { phoneSchema } from "@/lib/formatting/phone";
+import { phoneFormValue } from "@/lib/formatting/phone";
 
 const normalize = (v) => v.replace(/\s/g, "").replace(",", ".");
 const isMoney = (v) => /^\d+(\.\d{1,2})?$/.test(v);
@@ -12,7 +14,7 @@ export function makeSettingsSchema(original) {
   return z.object({
     name: z.string().trim().min(1, "Kurum adı zorunludur.").max(200, "Kurum adı en fazla 200 karakter olabilir."),
     address: z.string().trim().max(255, "Adres en fazla 255 karakter olabilir."),
-    phone: z.string().trim().max(20, "Telefon en fazla 20 karakter olabilir."),
+    phone: phoneSchema,
     reportHeaderNote: z.string().trim().max(255, "Belge notu en fazla 255 karakter olabilir."),
     defaultMonthlyFee: z
       .string()
@@ -31,7 +33,7 @@ export function settingsToForm(s) {
   return {
     name: s?.name ?? "",
     address: s?.address ?? "",
-    phone: s?.phone ?? "",
+    phone: phoneFormValue(s?.phone),
     reportHeaderNote: s?.reportHeaderNote ?? "",
     defaultMonthlyFee: s?.defaultMonthlyFee != null ? String(s.defaultMonthlyFee).replace(".", ",") : "",
   };

@@ -195,7 +195,7 @@ class RegistrationRequestControllerTest extends AbstractIntegrationTest {
         Parent createdParent = parentRepository.findByUserId(createdUser.getId()).orElseThrow(
                 () -> new AssertionError("PARENT onaylandıktan sonra bir Parent satırı oluşmalıydı."));
         assertThat(createdParent.getFullName()).isEqualTo("Ayşe Yılmaz");
-        assertThat(createdParent.getPhone()).isEqualTo("5551234567");
+        assertThat(createdParent.getPhone()).isEqualTo("05551234567");
     }
 
     // ---- 2026-11-04: HOSTESS onaylandığında bağlı bir `hostess` satırı da oluşmalı (hostess'in

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { phoneSchema } from "@/lib/formatting/phone";
 
 /** HostessCreateRequest (API ref §4.7): userId*. accountMode "new": önce POST /users (role=HOSTESS). */
 export const hostessSchema = z
@@ -7,7 +8,7 @@ export const hostessSchema = z
     userId: z.string(),
     fullName: z.string().trim(),
     email: z.string().trim(),
-    phone: z.string().trim().max(20, "Telefon en fazla 20 karakter olabilir."),
+    phone: phoneSchema,
   })
   .superRefine((v, ctx) => {
     if (v.accountMode === "existing" && !v.userId) ctx.addIssue({ code: "custom", path: ["userId"], message: "Kullanıcı hesabı seçin." });

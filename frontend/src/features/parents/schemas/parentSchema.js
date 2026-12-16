@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { phoneSchema } from "@/lib/formatting/phone";
 
 const tcNo = z
   .string()
@@ -6,7 +7,7 @@ const tcNo = z
   .refine((v) => v === "" || /^\d{11}$/.test(v), "T.C. kimlik numarası 11 haneli olmalıdır.");
 
 const fullName = z.string().trim().min(1, "Ad soyad zorunludur.").max(150, "Ad soyad en fazla 150 karakter olabilir.");
-const phone = z.string().trim().max(20, "Telefon en fazla 20 karakter olabilir.");
+const phone = phoneSchema;
 
 /**
  * ParentCreateRequest (API ref §4.5): userId*, fullName*, phone?, tcNo? (11 hane).

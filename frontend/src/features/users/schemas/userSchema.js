@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { phoneSchema } from "@/lib/formatting/phone";
 
 export const ROLE_VALUES = ["ADMIN", "DRIVER", "HOSTESS", "PARENT", "STUDENT"];
 /** Oluşturma sonrası /users/{id}/role ile profili sunucuda "ensure" edilen roller (API.md §2). */
 export const PROFILE_ROLES = ["DRIVER", "HOSTESS", "PARENT"];
 
 const fullName = z.string().trim().min(1, "Ad soyad zorunludur.").max(150, "Ad soyad en fazla 150 karakter olabilir.");
-const phone = z.string().trim().max(20, "Telefon en fazla 20 karakter olabilir.");
+const phone = phoneSchema;
 
 /**
  * UserCreateRequest (API ref §4.3): fullName*, email*, phone?, role*, password? (min 8; boşsa sunucu üretir).

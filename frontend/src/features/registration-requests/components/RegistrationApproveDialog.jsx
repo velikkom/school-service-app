@@ -11,6 +11,7 @@ import { ROLE_LABELS } from "@/lib/formatting/labels";
 import { applyServerFieldErrors } from "@/lib/http/applyServerErrors";
 import { APPROVABLE_ROLES, registrationApproveSchema, toRegistrationApproveBody } from "../schemas/registrationApproveSchema";
 import styles from "../style/registration.module.scss";
+import PhoneInput from "@/components/ui/PhoneInput";
 
 const ROLE_OPTIONS = APPROVABLE_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }));
 
@@ -73,7 +74,7 @@ export default function RegistrationApproveDialog({ request, submitting, onHide,
       )}
       {role === "STUDENT" && <Notice tone="muted">Öğrenci kaydı ayrıca Öğrenciler ekranından bu kullanıcıya bağlanmalıdır.</Notice>}
       <Field label="Telefon" error={errors.phone?.message} help={role === "PARENT" ? "Veli için önerilir" : "İsteğe bağlı"}>
-        <InputText type="tel" autoComplete="off" maxLength={20} {...register("phone")} />
+        <PhoneInput {...register("phone")} />
       </Field>
       {role === "DRIVER" && (
         <Field label="Ehliyet no" required error={errors.licenseNo?.message}>

@@ -16,6 +16,7 @@ import { applyServerFieldErrors } from "@/lib/http/applyServerErrors";
 import { useSettings, useUpdateSettings } from "../hooks/useSettings";
 import { buildSettingsPatch, makeSettingsSchema, settingsToForm } from "../schemas/settingsSchema";
 import styles from "../style/settings.module.scss";
+import PhoneInput from "@/components/ui/PhoneInput";
 
 function SettingsForm({ settings }) {
   const update = useUpdateSettings();
@@ -53,7 +54,7 @@ function SettingsForm({ settings }) {
           <InputText maxLength={255} {...register("address")} />
         </Field>
         <Field label="Telefon" error={errors.phone?.message}>
-          <InputText type="tel" maxLength={20} {...register("phone")} />
+          <PhoneInput {...register("phone")} />
         </Field>
         <Field
           label="Varsayılan aylık ücret (TL)"

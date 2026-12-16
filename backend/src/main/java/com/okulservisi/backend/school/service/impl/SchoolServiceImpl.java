@@ -1,5 +1,6 @@
 package com.okulservisi.backend.school.service.impl;
 
+import com.okulservisi.backend.common.validation.TrPhone;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
 import com.okulservisi.backend.school.dto.request.SchoolCreateRequest;
@@ -46,7 +47,7 @@ public class SchoolServiceImpl implements SchoolService {
         School school = new School();
         school.setName(request.name());
         school.setAddress(request.address());
-        school.setPhone(request.phone());
+        school.setPhone(TrPhone.normalize(request.phone()));
         school.setActive(true);
         return schoolRepository.save(school);
     }
@@ -62,6 +63,9 @@ public class SchoolServiceImpl implements SchoolService {
             school.setName(request.name());
         }
         schoolMapper.updateFromRequest(school, request);
+        if (request.phone() != null) {
+            school.setPhone(TrPhone.normalize(request.phone()));
+        }
         return schoolRepository.save(school);
     }
 }

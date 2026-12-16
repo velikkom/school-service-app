@@ -139,7 +139,7 @@ class IntegrityAndAuditTest extends AbstractOperationsTest {
                 new HttpEntity<>(new UserUpdateRequest(null, "5550001122", null, null), auth(admin)), String.class);
         assertThat(partial.getStatusCode()).isEqualTo(HttpStatus.OK);
         User after = userRepository.findById(target.getId()).orElseThrow();
-        assertThat(after.getPhone()).isEqualTo("5550001122");
+        assertThat(after.getPhone()).isEqualTo("05550001122");
         assertThat(after.getFullName()).as("gönderilmeyen alan değişmez").isEqualTo(nameBefore);
 
         Route route = route(RouteDirection.MORNING);

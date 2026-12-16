@@ -1,5 +1,6 @@
 package com.okulservisi.backend.user.service.impl;
 
+import com.okulservisi.backend.common.validation.TrPhone;
 import com.okulservisi.backend.auth.security.CurrentActor;
 import com.okulservisi.backend.auth.service.TokenRevocationService;
 import com.okulservisi.backend.common.service.AuditLogService;
@@ -87,7 +88,7 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setFullName(request.fullName());
         user.setEmail(request.email().trim());
-        user.setPhone(request.phone());
+        user.setPhone(TrPhone.normalize(request.phone()));
         user.setRole(request.role());
         user.setActive(true);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
@@ -120,7 +121,7 @@ public class UserServiceImpl implements UserService {
             user.setFullName(request.fullName());
         }
         if (request.phone() != null) {
-            user.setPhone(request.phone());
+            user.setPhone(TrPhone.normalize(request.phone()));
         }
         if (request.isActive() != null) {
             user.setActive(request.isActive());

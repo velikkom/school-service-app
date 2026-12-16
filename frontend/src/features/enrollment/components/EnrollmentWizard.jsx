@@ -25,6 +25,8 @@ import { useSubmitEnrollment } from "@/features/enrollment/action/useSubmitEnrol
 import { enrollmentKeys } from "@/features/enrollment/hooks/keys";
 import StepBar from "./StepBar";
 import styles from "../style/enrollment.module.scss";
+import PhoneInput from "@/components/ui/PhoneInput";
+import { formatPhone } from "@/lib/formatting/phone";
 
 const nameOptions = (list) => (list ?? []).map((x) => ({ value: x.name, label: x.name, id: x.id }));
 
@@ -189,7 +191,7 @@ function AddressStep({ control, register, errors, setValue, ids, setIds }) {
           ? free("neighborhood", "Mahalle")
           : select("neighborhood", "Mahalle", neighborhoods, nameOptions(neighborhoods.data), !ids.districtId, ids.districtId ? "Mahalle seçin" : "Önce ilçe seçin")}
         <Field label="Telefonunuz" required error={errors.parentPhone?.message} help="Görevli ve kurum size bu numaradan ulaşır." htmlFor="enr-phone">
-          <InputText id="enr-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} {...register("parentPhone")} />
+          <PhoneInput id="enr-phone" autoComplete="tel" {...register("parentPhone")} />
         </Field>
         <Field label="Açık adres" required full error={errors.address?.addressLine?.message} help="Sokak, bina ve daire bilgisi" htmlFor="enr-line">
           <InputTextarea id="enr-line" rows={2} maxLength={500} autoResize={false} {...register("address.addressLine")} />
@@ -207,7 +209,7 @@ function ContractStep({ control, errors, values, schoolName, mode }) {
           ["Öğrenci", `${values.student.fullName || "—"} · ${values.student.birthDate ? formatDate(values.student.birthDate) : "—"}`],
           ["Okul", `${schoolName ?? "—"} · ${values.student.grade || "—"}`],
           ["Adres", [values.address.addressLine, values.address.neighborhood, values.address.district, values.address.city].filter(Boolean).join(", ") || "—"],
-          ["Veli", `${values.relationType || "—"} · ${values.parentPhone || "—"}`],
+          ["Veli", `${values.relationType || "—"} · ${formatPhone(values.parentPhone)}`],
         ]}
       />
       <div className={styles.contractBox}>

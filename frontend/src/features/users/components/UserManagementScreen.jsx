@@ -28,6 +28,8 @@ import { usersService } from "@/features/users/service/usersService";
 import { driversService } from "@/features/drivers/service/driversService";
 import { USER_INVALIDATE, userKeys } from "@/features/users/hooks/keys";
 import { PROFILE_ROLES, roleChangeSchema, userCreateSchema, userUpdateSchema } from "@/features/users/schemas/userSchema";
+import PhoneInput from "@/components/ui/PhoneInput";
+import { formatPhone, phoneFormValue } from "@/lib/formatting/phone";
 
 const ROLE_OPTIONS = optionsOf("role");
 
@@ -93,7 +95,7 @@ function UserList() {
         columns={[
           { key: "name", header: "Kullanıcı", main: true, body: (u) => <MainCell title={u.fullName} sub={u.email} href={`/kullanicilar/${u.id}`} /> },
           { key: "role", header: "Rol", body: (u) => <StatusBadge group="role" value={u.role} /> },
-          { key: "phone", header: "Telefon", body: (u) => u.phone || "—" },
+          { key: "phone", header: "Telefon", body: (u) => formatPhone(u.phone) },
           { key: "status", header: "Durum", body: (u) => <ActiveBadge value={u.isActive} /> },
         ]}
         rowActions={(u) => (
@@ -191,7 +193,7 @@ function UserCreateForm({ onHide }) {
           <InputText type="email" inputMode="email" autoComplete="off" {...register("email")} />
         </Field>
         <Field label="Telefon" error={errors.phone?.message}>
-          <InputText type="tel" inputMode="tel" {...register("phone")} />
+          <PhoneInput {...register("phone")} />
         </Field>
         <Field label="Rol" error={errors.role?.message} required htmlFor="user-role">
           <Controller
@@ -221,7 +223,7 @@ function UserEditForm({ record, onHide }) {
     handleSubmit,
     setError,
     formState: { errors },
-  } = useForm({ resolver: zodResolver(userUpdateSchema), defaultValues: { fullName: record?.fullName ?? "", phone: record?.phone ?? "" } });
+  } = useForm({ resolver: zodResolver(userUpdateSchema), defaultValues: { fullName: record?.fullName ?? "", phone: phoneFormValue(record?.phone) } });
   const save = useEntityMutation((body) => usersService.update(record.id, body), USER_INVALIDATE);
   const onSubmit = handleSubmit(async (v) => {
     setServerError(null);
@@ -241,7 +243,7 @@ function UserEditForm({ record, onHide }) {
           <InputText {...register("fullName")} />
         </Field>
         <Field label="Telefon" error={errors.phone?.message}>
-          <InputText type="tel" inputMode="tel" {...register("phone")} />
+          <PhoneInput {...register("phone")} />
         </Field>
       </FormGrid>
       <p className="text-xs muted">E-posta değiştirilemez. Rol ve aktiflik ayrı işlemlerdir.</p>

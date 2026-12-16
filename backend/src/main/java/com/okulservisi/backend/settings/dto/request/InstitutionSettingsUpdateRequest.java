@@ -1,5 +1,6 @@
 package com.okulservisi.backend.settings.dto.request;
 
+import com.okulservisi.backend.common.validation.ValidTrPhone;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -15,7 +16,7 @@ import java.math.BigDecimal;
 public record InstitutionSettingsUpdateRequest(
         @Size(min = 1, max = 200, message = "name 1-200 karakter olmalıdır.") String name,
         @Size(max = 255, message = "address en fazla 255 karakter olmalıdır.") String address,
-        @Size(max = 20, message = "phone en fazla 20 karakter olmalıdır.") String phone,
+        @ValidTrPhone String phone,
         @Size(max = 255, message = "reportHeaderNote en fazla 255 karakter olmalıdır.") String reportHeaderNote,
         @Positive(message = "defaultMonthlyFee pozitif olmalıdır.") BigDecimal defaultMonthlyFee) {
 }

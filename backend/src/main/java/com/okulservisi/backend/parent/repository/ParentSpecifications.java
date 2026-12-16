@@ -16,7 +16,25 @@ public final class ParentSpecifications {
             String pattern = "%" + q.trim().toLowerCase() + "%";
             return cb.or(
                     cb.like(cb.lower(root.get("fullName")), pattern),
-                    cb.like(root.get("phone"), pattern));
+                    cb.like(root.get("phone"), "%" + phoneSearchDigits(q) + "%"));
         };
+    }
+
+    /**
+     * Telefon {@code 0XXXXXXXXXX} biçiminde saklanır; "0 532 123", "+90 532..." gibi aramalar ayraçlar ve
+     * önek atılarak eşleştirilir. Rakam dışı içerikli aramalar olduğu gibi kullanılır.
+     */
+    static String phoneSearchDigits(String q) {
+        String s = q.trim().replaceAll("[\\s\\-.()]", "");
+        if (!s.matches("\\+?\\d+")) {
+            return q.trim();
+        }
+        if (s.startsWith("+90")) {
+            return s.substring(3);
+        }
+        if (s.startsWith("0090")) {
+            return s.substring(4);
+        }
+        return s.startsWith("0") ? s.substring(1) : s;
     }
 }

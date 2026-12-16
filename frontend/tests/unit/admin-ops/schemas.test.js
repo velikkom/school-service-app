@@ -15,8 +15,8 @@ describe("Hesap kayıt onayı şeması", () => {
     expect(registrationApproveSchema.safeParse({ role: "DRIVER", phone: "", licenseNo: "B-123" }).success).toBe(true);
   });
   it("diğer rollerde licenseNo gerekmez ve gövdeye eklenmez", () => {
-    const r = registrationApproveSchema.parse({ role: "PARENT", phone: "0555", licenseNo: "X" });
-    expect(toRegistrationApproveBody(r)).toEqual({ role: "PARENT", phone: "0555" });
+    const r = registrationApproveSchema.parse({ role: "PARENT", phone: "0 555 111 22 33", licenseNo: "X" });
+    expect(toRegistrationApproveBody(r)).toEqual({ role: "PARENT", phone: "0 555 111 22 33" });
   });
   it("rol boşsa hata", () => {
     expect(registrationApproveSchema.safeParse({ role: "", phone: "", licenseNo: "" }).success).toBe(false);

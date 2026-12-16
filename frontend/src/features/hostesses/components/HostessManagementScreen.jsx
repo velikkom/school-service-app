@@ -24,6 +24,7 @@ import { hostessesService } from "@/features/hostesses/service/hostessesService"
 import { usersService } from "@/features/users/service/usersService";
 import { HOSTESS_INVALIDATE, hostessKeys } from "@/features/hostesses/hooks/keys";
 import { hostessSchema } from "@/features/hostesses/schemas/hostessSchema";
+import { formatPhone } from "@/lib/formatting/phone";
 
 /** /hostesler (ADMIN) — hostes profilleri; ad/telefon kullanıcı hesabından eşlenir (HostessResponse ad içermez). */
 export default function HostessManagementScreen() {
@@ -77,7 +78,7 @@ function HostessList() {
             main: true,
             body: (h) => <MainCell title={nameOf(h)} sub={users.byId.get(String(h.userId))?.email} href={`/kullanicilar/${h.userId}`} />,
           },
-          { key: "phone", header: "Telefon", body: (h) => users.byId.get(String(h.userId))?.phone || "—" },
+          { key: "phone", header: "Telefon", body: (h) => formatPhone(users.byId.get(String(h.userId))?.phone) },
           { key: "status", header: "Durum", body: (h) => <ActiveBadge value={h.isActive} /> },
         ]}
         rowActions={(h) => (

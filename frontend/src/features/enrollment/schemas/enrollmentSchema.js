@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { requiredPhoneSchema } from "@/lib/formatting/phone";
 import { todayISO } from "@/lib/formatting/date";
 
 /**
@@ -13,9 +14,7 @@ const req = (msg) => z.string({ message: msg }).trim().min(1, msg);
 export const enrollmentSchema = z.object({
   schoolId: z.union([z.number(), z.string()], { message: "Okul seçin." }).refine((v) => v !== "" && v != null, "Okul seçin."),
   relationType: req("Yakınlığınızı seçin."),
-  parentPhone: req("Telefon zorunludur.")
-    .refine((v) => v.replace(/\D/g, "").length >= 10, "Telefon en az 10 haneli olmalıdır.")
-    .refine((v) => v.length <= 20, "Telefon en fazla 20 karakter olabilir."),
+  parentPhone: requiredPhoneSchema("Telefon zorunludur."),
   student: z.object({
     fullName: req("Ad soyad zorunludur.").max(150, "Ad soyad en fazla 150 karakter olabilir."),
     birthDate: req("Doğum tarihi zorunludur.").refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= todayISO(), "Geçerli bir doğum tarihi girin."),

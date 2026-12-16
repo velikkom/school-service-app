@@ -117,6 +117,6 @@ class SecurityMigrationUpgradeTest {
         assertThat(jdbc.queryForObject("select token_version from app_user", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from information_schema.columns where table_schema = ? "
                 + "and table_name = 'payment' and column_name = 'cancelled_by_user_id'", Long.class, SCHEMA)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select version from flyway_schema_history where success order by installed_rank desc limit 1", String.class)).isEqualTo("18");
+        assertThat(jdbc.queryForObject("select version from flyway_schema_history where success order by installed_rank desc limit 1", String.class)).isEqualTo("19");
     }
 }

@@ -12,6 +12,7 @@ import { useDialogParams } from "@/components/data/useListState";
 import { usersService } from "@/features/users/service/usersService";
 import { userKeys } from "@/features/users/hooks/keys";
 import { RoleChangeDialog, UserFormDialog, useUserActivation } from "./UserManagementScreen";
+import { formatPhone } from "@/lib/formatting/phone";
 
 /** /kullanicilar/[id] (ADMIN) — hesap bilgisi, düzenle, rol değiştir, aktif/pasif. */
 export default function UserDetailScreen({ id }) {
@@ -52,7 +53,7 @@ function UserDetail({ id }) {
             <DefinitionList
               items={[
                 ["E-posta", u.email],
-                ["Telefon", u.phone || "—"],
+                ["Telefon", formatPhone(u.phone)],
                 ["Rol", <StatusBadge key="r" group="role" value={u.role} />],
                 ["Durum", <ActiveBadge key="a" value={u.isActive} />],
               ]}

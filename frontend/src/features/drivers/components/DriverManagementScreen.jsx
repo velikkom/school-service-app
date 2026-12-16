@@ -25,6 +25,7 @@ import { driversService } from "@/features/drivers/service/driversService";
 import { usersService } from "@/features/users/service/usersService";
 import { DRIVER_INVALIDATE, driverKeys } from "@/features/drivers/hooks/keys";
 import { driverSchema, driverUpdateSchema } from "@/features/drivers/schemas/driverSchema";
+import { formatPhone } from "@/lib/formatting/phone";
 
 /** DRIVER rolündeki kullanıcılar (ad/e-posta eşlemesi için; DriverResponse ad içermez). */
 function useDriverUsers() {
@@ -91,7 +92,7 @@ function DriverList() {
               return <MainCell title={nameOf(d)} sub={u?.email} href={`/kullanicilar/${d.userId}`} />;
             },
           },
-          { key: "phone", header: "Telefon", body: (d) => users.byId.get(String(d.userId))?.phone || "—" },
+          { key: "phone", header: "Telefon", body: (d) => formatPhone(users.byId.get(String(d.userId))?.phone) },
           { key: "license", header: "Ehliyet no", body: (d) => <span className="mono">{d.licenseNo || "—"}</span> },
           { key: "status", header: "Durum", body: (d) => <ActiveBadge value={d.isActive} /> },
         ]}

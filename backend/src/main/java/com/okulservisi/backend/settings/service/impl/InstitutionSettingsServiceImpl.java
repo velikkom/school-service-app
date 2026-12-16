@@ -1,5 +1,6 @@
 package com.okulservisi.backend.settings.service.impl;
 
+import com.okulservisi.backend.common.validation.TrPhone;
 import com.okulservisi.backend.settings.dto.request.InstitutionSettingsUpdateRequest;
 import com.okulservisi.backend.settings.entity.InstitutionSettings;
 import com.okulservisi.backend.settings.repository.InstitutionSettingsRepository;
@@ -34,7 +35,7 @@ public class InstitutionSettingsServiceImpl implements InstitutionSettingsServic
             settings.setAddress(request.address());
         }
         if (request.phone() != null) {
-            settings.setPhone(request.phone());
+            settings.setPhone(TrPhone.normalize(request.phone()));
         }
         if (request.reportHeaderNote() != null) {
             settings.setReportHeaderNote(request.reportHeaderNote());

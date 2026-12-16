@@ -1,5 +1,6 @@
 package com.okulservisi.backend.auth.dto.request;
 
+import com.okulservisi.backend.common.validation.ValidTrPhone;
 import com.okulservisi.backend.user.entity.Role;
 import jakarta.validation.constraints.NotNull;
 
@@ -10,6 +11,6 @@ import jakarta.validation.constraints.NotNull;
  */
 public record RegistrationRequestApproveRequest(
         @NotNull(message = "Rol zorunludur.") Role role,
-        String phone,
+        @ValidTrPhone String phone,
         String licenseNo) {
 }

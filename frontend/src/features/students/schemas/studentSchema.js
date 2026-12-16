@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { phoneSchema } from "@/lib/formatting/phone";
 
 /** StudentCreate/UpdateRequest (API ref §4.4): fullName*, birthDate*, tcNo? (11 hane), schoolId?, grade?. */
 export const studentSchema = z.object({
@@ -59,7 +60,7 @@ export const studentAccountSchema = z
     userId: z.string(),
     fullName: z.string().trim(),
     email: z.string().trim(),
-    phone: z.string().trim().max(20, "Telefon en fazla 20 karakter olabilir."),
+    phone: phoneSchema,
   })
   .superRefine((v, ctx) => {
     if (v.accountMode === "existing" && !v.userId) ctx.addIssue({ code: "custom", path: ["userId"], message: "Öğrenci hesabı seçin." });

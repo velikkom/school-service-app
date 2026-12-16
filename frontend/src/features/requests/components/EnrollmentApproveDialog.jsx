@@ -14,6 +14,7 @@ import { GENDER_LABELS } from "@/lib/formatting/labels";
 import { applyServerFieldErrors } from "@/lib/http/applyServerErrors";
 import { enrollmentApproveSchema, moneyToInput, toApproveBody } from "../schemas/enrollmentApproveSchema";
 import { useApplicantDetails, useInstitutionSettings } from "../hooks/useQueues";
+import { formatPhone } from "@/lib/formatting/phone";
 
 function ApplicantSummary({ studentId }) {
   const { student, parent } = useApplicantDetails(studentId);
@@ -31,7 +32,7 @@ function ApplicantSummary({ studentId }) {
         ["Cinsiyet", GENDER_LABELS[s.gender] ?? "—"],
         ["Adres", address || "—"],
         ["Sağlık notu", s.healthNote || "—"],
-        ["Veli", parent ? (parent.isPending ? "Yükleniyor…" : p ? `${p.fullName}${p.phone ? ` · ${p.phone}` : ""}` : "—") : "Bağlı veli yok"],
+        ["Veli", parent ? (parent.isPending ? "Yükleniyor…" : p ? `${p.fullName}${p.phone ? ` · ${formatPhone(p.phone)}` : ""}` : "—") : "Bağlı veli yok"],
       ]}
     />
   );

@@ -111,6 +111,36 @@ class ParentControllerTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void phone_isNormalizedToTrFormat_andSearchableAsDisplayed() {
+        User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
+        User parentUser = TestUsers.createUser(userRepository, passwordEncoder, Role.PARENT, true);
+        ParentCreateRequest request = new ParentCreateRequest(parentUser.getId(), "Telefonlu Veli", "+90 532 777 41 09", null);
+
+        ResponseEntity<ParentResponse> response = restTemplate().exchange(
+                "/api/parents", HttpMethod.POST, new HttpEntity<>(request, authHeaderFor(admin)), ParentResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().phone()).isEqualTo("05327774109");
+
+        ResponseEntity<String> search = restTemplate().exchange(
+                "/api/parents?q={q}", HttpMethod.GET, new HttpEntity<>(authHeaderFor(admin)), String.class, "0 532 777 41");
+        assertThat(search.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(search.getBody()).contains("05327774109");
+    }
+
+    @Test
+    void phone_notTenDigits_returns400() {
+        User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
+        User parentUser = TestUsers.createUser(userRepository, passwordEncoder, Role.PARENT, true);
+        ParentCreateRequest request = new ParentCreateRequest(parentUser.getId(), "Eksik Telefon", "0532 777 41", null);
+
+        ResponseEntity<ApiError> response = restTemplate().exchange(
+                "/api/parents", HttpMethod.POST, new HttpEntity<>(request, authHeaderFor(admin)), ApiError.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void me_asParent_returnsOwnProfile() {
         User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
         User parentUser = TestUsers.createUser(userRepository, passwordEncoder, Role.PARENT, true);

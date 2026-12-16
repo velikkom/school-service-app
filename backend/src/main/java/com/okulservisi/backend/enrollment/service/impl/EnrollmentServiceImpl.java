@@ -1,5 +1,6 @@
 package com.okulservisi.backend.enrollment.service.impl;
 
+import com.okulservisi.backend.common.validation.TrPhone;
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
 import com.okulservisi.backend.common.crypto.SensitiveDataCipher;
 import com.okulservisi.backend.common.exception.BadRequestException;
@@ -89,7 +90,7 @@ public class EnrollmentServiceImpl implements EnrollmentService {
                     "Kurum henüz varsayılan aylık ücret belirlememiş, öz-kayıt şu an için mümkün değil.");
         }
 
-        parent.setPhone(request.parentPhone());
+        parent.setPhone(TrPhone.normalize(request.parentPhone()));
         parentRepository.save(parent);
 
         Student student = new Student();
