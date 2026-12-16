@@ -185,12 +185,29 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
 ## 5. Araç (`/api/vehicles`)
 
 - CRUD (ADMIN). Plaka normalize+unique. `capacity` zorunlu pozitif tam sayı.
-- DRIVER: `GET /api/vehicles/mine` — sadece aktif atandığı araç.
+- DRIVER: `GET /api/vehicles/mine` — sadece aktif atandığı araç. Öncelik: en son iptal edilmemiş seferin aracı;
+  hiç böyle sefer yoksa (2026-12-13) aktif sabit aracı (ilk, id sırası); ikisi de yoksa `404`.
+- **Araç türü ve sabit şoför (2026-12-13):** `VehicleResponse` → `ownershipType` (`COMPANY` | `RENTED_WITH_DRIVER`) ve
+  `assignedDriverId` (`null` = atanmamış). Her aracın en fazla bir sabit şoförü vardır. `POST` gövdesinde isteğe bağlı
+  `ownershipType` (varsayılan `COMPANY`) ve `assignedDriverId`; `PATCH` gövdesinde `ownershipType`, `assignedDriverId`
+  (ata/değiştir) veya `removeAssignedDriver: true` (kaldır) — son ikisi birlikte `400`. Pasif şoför atanamaz (`409`),
+  bilinmeyen şoför `404`.
+  - `COMPANY` (şirket aracı): sabit şoför isteğe bağlı; bir şirket şoförüne birden çok araç atanabilir. Sefer formunda
+    yalnız öneridir; seferde başka şoför seçilebilir.
+  - `RENTED_WITH_DRIVER` (şoförüyle kiralık): sabit şoför zorunlu (yoksa `400`); o şoförün başka aracı olamaz ve kiralık
+    araca bağlı bir şoför başka araca atanamaz (`409`). Sefer formu şoförü otomatik getirir; şoför gelemezse o sefer
+    için başka şoför yazılabilir (sefer API'sinde denetim yok, sabit atama değişmez).
 
 ## 6. Şoför / Hostes (`/api/drivers`, `/api/hostesses`)
 
 - CRUD (ADMIN). Her biri bir `User` (role=DRIVER/HOSTESS) ile 1-1 ilişkilidir (`userId` FK, unique).
 - `GET /api/drivers/me`, `GET /api/hostesses/me` — kendi mesleki profili.
+- **Şoförün sabit araçları (2026-12-13, ADMIN):** `GET /api/drivers/{id}/vehicles` → `VehicleResponse[]` (id sırası);
+  `PUT /api/drivers/{id}/vehicles` `{ vehicleIds: number[] }` kümeyi TAMAMEN değiştirir (tek transaction): listede
+  olmayan önceki araçların ataması kaldırılır, listede olup başka şoföre atanmış (şirket) aracı bu şoföre devredilir; boş
+  liste tüm atamaları kaldırır. Bilinmeyen şoför/araç `404`; pasif şoföre araç `409`; zaten bu şoförde olmayan pasif araç
+  `409`; başka şoförün kiralık aracı `409`; şoför kiralık bir araca bağlıysa küme değiştirilemez `409` (araç ekranından
+  yönetilir). Yanıt: güncel `VehicleResponse[]`. Aynı `vehicle.assigned_driver_id` kolonunu §5'teki alanlarla paylaşır.
 
 ## 7. Güzergâh / Durak (`/api/routes`, `/api/routes/{id}/stops`)
 
@@ -520,3 +537,4 @@ canWithdrawAbsenceNotice, latestIncident: { type, delayMinutes, note, createdAt 
 | 2026-11-04 | §18 `POST /api/registration-requests/{id}/approve`'a opsiyonel `licenseNo` alanı eklendi; `role=HOSTESS` ve `role=DRIVER` (licenseNo verilirse) için de artık bağlı domain satırı (`hostess`/`driver`) oluşturuluyor; `role=DRIVER` + `licenseNo` boşsa `400` | Kullanıcı kararı (AskUserQuestion): bilinen sınırlama (kayıt talebiyle onaylanan DRIVER/HOSTESS için domain satırı oluşmaması, bkz. docs/KNOWN_LIMITATIONS.md 2026-10-25 maddesi) giderildi. HOSTESS'in PARENT dışında hiç ek zorunlu alanı olmadığı için otomatik oluşturma kullanıcı kararı gerektirmedi; DRIVER için licenseNo'nun zorunlu mu opsiyonel mi olacağı kullanıcıya soruldu — ZORUNLU (400) seçildi, Driver satırı hep eksiksiz oluşsun diye |
 | 2026-11-18 | §9 `TripResponse` genişletildi, `plannedStartTime`, hostes çakışma kontrolü, `PATCH /api/trips/{id}`; `POST /api/trips/{id}/cancel` SADECE ADMIN; roster'a `stopPlannedTime`/`absenceNotice`/`pendingCorrectionId`; §19 ikinci çocuk başvurusu + `rejectionReason`; yeni §21–§27 (bildirim olayları, veli "servise binmeyecek" bildirimi, operasyon kayıtları/iptal talebi, yoklama düzeltme, durak değişikliği, günlük servis, makbuz/ekstre) | Kullanıcı talebi: rol bazlı günlük operasyon geliştirmeleri (V14 migration) |
 | 2026-11-24 | §3 "Öğrenci hesabı bağı": `PUT/DELETE /api/students/{id}/account` (ADMIN); `GET /api/users?studentLinked=`; bağlı STUDENT hesabının rol değişikliği `409` | Sprint 3 kullanıcı talebi: STUDENT kullanıcısını öğrenci kaydına bağlayan API yoktu (Sprint 2 açık işi), seed bağı DB'den kuruyordu. Mevcut `student.user_id` + tekil indeks kullanıldı, migration gerekmedi |
+| 2026-12-13 | §5 `ownershipType` (COMPANY/RENTED_WITH_DRIVER) ve `assignedDriverId`/`removeAssignedDriver` (araç sabit şoförü), `/vehicles/mine` sabit araca düşer; §6 `GET/PUT /api/drivers/{id}/vehicles` | Kullanıcı talebi: Araçlar ve Şoförler ekranlarından araç–şoför ataması. Şirket aracında bir şoför birden çok araçta çalışabilir; şoförüyle kiralanan aracın şoförü tektir (yalnız o araçta), seferde gerekirse yedek yazılabilir. V21 migration (`vehicle.ownership_type`, `vehicle.assigned_driver_id`) |

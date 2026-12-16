@@ -67,6 +67,10 @@ export const LABELS = {
     COMPLETED: { label: "Tamamlandı", tone: "ok", icon: "pi-check-circle" },
     CANCELLED: { label: "İptal", tone: "danger", icon: "pi-ban" },
   },
+  vehicleOwnership: {
+    COMPANY: { label: "Şirket aracı", tone: "muted", icon: "pi-building" },
+    RENTED_WITH_DRIVER: { label: "Kiralık (şoförüyle)", tone: "info", icon: "pi-key" },
+  },
   active: {
     true: { label: "Aktif", tone: "ok", icon: "pi-check" },
     false: { label: "Pasif", tone: "muted", icon: "pi-ban" },

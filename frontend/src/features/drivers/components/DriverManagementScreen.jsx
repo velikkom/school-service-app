@@ -7,10 +7,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "primereact/button";
 import { InputText } from "primereact/inputtext";
 import { InputSwitch } from "primereact/inputswitch";
+import { MultiSelect } from "primereact/multiselect";
 import PageMeta from "@/components/layout/PageMeta";
 import AppDialog from "@/components/feedback/AppDialog";
 import ScreenState from "@/components/feedback/ScreenState";
-import { toastSuccess } from "@/components/feedback/feedback";
+import { toastError, toastSuccess } from "@/components/feedback/feedback";
+import { errorMessage } from "@/lib/http/apiError";
 import Field, { FormGrid } from "@/components/ui/Field";
 import Notice from "@/components/ui/Notice";
 import ManagementList, { ActiveBadge, MainCell } from "@/components/data/ManagementList";
@@ -23,12 +25,69 @@ import { formErrorText } from "@/components/data/formHelpers";
 import { toList } from "@/lib/http/page";
 import { driversService } from "@/features/drivers/service/driversService";
 import { usersService } from "@/features/users/service/usersService";
-import { DRIVER_INVALIDATE, driverKeys } from "@/features/drivers/hooks/keys";
-import { driverSchema, driverUpdateSchema } from "@/features/drivers/schemas/driverSchema";
+import { vehiclesService } from "@/features/vehicles/service/vehiclesService";
+import { RENTED } from "@/features/vehicles/schemas/vehicleSchema";
+import { DRIVER_INVALIDATE, DRIVER_VEHICLES_INVALIDATE, driverKeys } from "@/features/drivers/hooks/keys";
+import { driverSchema, driverUpdateSchema, vehicleSetChanged } from "@/features/drivers/schemas/driverSchema";
 
 /** DRIVER rolündeki kullanıcılar (ad/e-posta eşlemesi için; DriverResponse ad içermez). */
 function useDriverUsers() {
   return useLookup(["users", "DRIVER"], () => usersService.list({ role: "DRIVER", size: 100, sort: "fullName,asc" }));
+}
+
+/** Tüm araçlar (sabit atama sütunu ve seçimi için; ilk 100). */
+function useAllVehicles() {
+  return useLookup(["vehicles", "all"], () => vehiclesService.list({ size: 100, sort: "plate,asc" }));
+}
+
+/**
+ * Şoförün sabit araçları (çoklu seçim). Aktif araçlar + bu şoförün mevcut (pasif olabilir) araçları sunulur;
+ * başka şoföre atanmış araç seçilirse kaydedince bu şoföre devredilir.
+ */
+function VehicleAssignField({ control, vehicles, driverId, nameOfDriver }) {
+  const mine = (v) => driverId != null && String(v.assignedDriverId) === String(driverId);
+  // Şoförüyle kiralık araca bağlı şoförün araçları buradan değiştirilemez (araç ekranından yönetilir).
+  const rentedOfDriver = vehicles.items.find((v) => mine(v) && v.ownershipType === RENTED);
+  const options = useMemo(
+    () =>
+      vehicles.items
+        // Başka şoförün kiralık aracı devralınamaz.
+        .filter((v) => mine(v) || (v.isActive && v.ownershipType !== RENTED))
+        .map((v) => {
+          const other = v.assignedDriverId != null && String(v.assignedDriverId) !== String(driverId ?? "");
+          const suffix = v.ownershipType === RENTED ? " · kiralık" : other ? ` · şu an ${nameOfDriver(v.assignedDriverId)}` : !v.isActive ? " · pasif" : "";
+          return { value: String(v.id), label: `${v.plate}${suffix}` };
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [vehicles.items, driverId, nameOfDriver]
+  );
+  const help = rentedOfDriver
+    ? `Şoförüyle kiralık ${rentedOfDriver.plate} aracına bağlı; başka araç atanamaz. Değişiklik Araçlar ekranından yapılır.`
+    : "İsteğe bağlı; bir veya birden çok şirket aracı. Başka şoförün aracı seçilirse bu şoföre geçer.";
+  return (
+    <Field label="Araçlar" htmlFor="driver-vehicles" full help={help}>
+      <Controller
+        name="vehicleIds"
+        control={control}
+        render={({ field }) => (
+          <MultiSelect
+            inputId="driver-vehicles"
+            value={field.value}
+            options={options}
+            onChange={(e) => field.onChange(e.value ?? [])}
+            disabled={Boolean(rentedOfDriver)}
+            filter
+            display="chip"
+            placeholder={vehicles.query.isPending ? "Yükleniyor…" : "Araç atanmadı"}
+            emptyMessage="Aktif araç yok"
+            emptyFilterMessage="Sonuç yok"
+            maxSelectedLabels={6}
+            selectedItemsLabel="{0} araç seçildi"
+          />
+        )}
+      />
+    </Field>
+  );
 }
 
 /** /soforler (ADMIN) — şoför profilleri; ad/telefon kullanıcı hesabından eşlenir. */
@@ -48,11 +107,17 @@ function DriverList() {
   const query = useListQuery(driverKeys.list(), driversService.list, list.params);
   const users = useDriverUsers();
   const allDrivers = useLookup(["drivers"], () => driversService.list({ size: 100 }), { enabled: true });
+  const vehicles = useAllVehicles();
   const dlg = useDialogParams();
   const rows = toList(query.data);
   const fromList = dlg.editId ? rows.find((r) => String(r.id) === dlg.editId) : undefined;
   const toggle = useEntityMutation(({ id, isActive }) => driversService.update(id, { isActive }), DRIVER_INVALIDATE);
   const nameOf = (d) => users.byId.get(String(d.userId))?.fullName ?? `Kullanıcı #${d.userId}`;
+  const driverNameById = useMemo(() => {
+    const m = new Map(allDrivers.items.map((d) => [String(d.id), users.byId.get(String(d.userId))?.fullName]));
+    return (id) => m.get(String(id)) ?? `Şoför #${id}`;
+  }, [allDrivers.items, users.byId]);
+  const platesOf = (d) => vehicles.items.filter((v) => String(v.assignedDriverId) === String(d.id)).map((v) => v.plate);
 
   const setActive = (row, isActive) =>
     runConfirmed(
@@ -93,6 +158,14 @@ function DriverList() {
           },
           { key: "phone", header: "Telefon", body: (d) => users.byId.get(String(d.userId))?.phone || "—" },
           { key: "license", header: "Ehliyet no", body: (d) => <span className="mono">{d.licenseNo || "—"}</span> },
+          {
+            key: "vehicles",
+            header: "Araçlar",
+            body: (d) => {
+              const plates = platesOf(d);
+              return plates.length ? <span className="mono">{plates.join(", ")}</span> : <span className="muted">Atanmadı</span>;
+            },
+          },
           { key: "status", header: "Durum", body: (d) => <ActiveBadge value={d.isActive} /> },
         ]}
         rowActions={(d) => (
@@ -114,25 +187,41 @@ function DriverList() {
         onHide={dlg.close}
         users={users}
         takenUserIds={allDrivers.items.map((r) => String(r.userId))}
+        vehicles={vehicles}
+        nameOfDriver={driverNameById}
       />
     </>
   );
 }
 
-function DriverFormDialog({ visible, editId, fromList, onHide, users, takenUserIds }) {
+function DriverFormDialog({ visible, editId, fromList, onHide, users, takenUserIds, vehicles, nameOfDriver }) {
   const { record, isLoading, error } = useRecord(driverKeys.detail(), driversService.get, editId, fromList);
   return (
-    <RecordGate visible={visible} onHide={onHide} title="Şoförü düzenle" isLoading={isLoading} error={error}>
+    <RecordGate
+      visible={visible}
+      onHide={onHide}
+      title="Şoförü düzenle"
+      // Düzenleme formu mevcut araç atamalarını açılışta okur; araç listesi gelmeden açılmasın.
+      isLoading={isLoading || (Boolean(editId) && vehicles.query.isPending)}
+      error={error}
+    >
       {editId ? (
-        <DriverEditForm key={editId} record={record} onHide={onHide} name={users.byId.get(String(record?.userId))?.fullName} />
+        <DriverEditForm
+          key={editId}
+          record={record}
+          onHide={onHide}
+          name={users.byId.get(String(record?.userId))?.fullName}
+          vehicles={vehicles}
+          nameOfDriver={nameOfDriver}
+        />
       ) : (
-        <DriverCreateForm onHide={onHide} users={users} takenUserIds={takenUserIds} />
+        <DriverCreateForm onHide={onHide} users={users} takenUserIds={takenUserIds} vehicles={vehicles} nameOfDriver={nameOfDriver} />
       )}
     </RecordGate>
   );
 }
 
-function DriverCreateForm({ onHide, users, takenUserIds }) {
+function DriverCreateForm({ onHide, users, takenUserIds, vehicles, nameOfDriver }) {
   const qc = useQueryClient();
   const [serverError, setServerError] = useState(null);
   const [created, setCreated] = useState(null); // { email, password }
@@ -147,7 +236,7 @@ function DriverCreateForm({ onHide, users, takenUserIds }) {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(driverSchema),
-    defaultValues: { accountMode: "existing", userId: "", fullName: "", email: "", phone: "", licenseNo: "" },
+    defaultValues: { accountMode: "existing", userId: "", fullName: "", email: "", phone: "", licenseNo: "", vehicleIds: [] },
   });
   const mode = useWatch({ control, name: "accountMode" });
   const options = useMemo(
@@ -168,9 +257,18 @@ function DriverCreateForm({ onHide, users, takenUserIds }) {
         setCreatedUserId(userId);
         await qc.invalidateQueries({ queryKey: ["lookup", "users"] });
       }
-      await driversService.create({ userId: Number(userId), licenseNo: v.licenseNo });
-      await Promise.all(DRIVER_INVALIDATE.map((queryKey) => qc.invalidateQueries({ queryKey })));
+      const driver = await driversService.create({ userId: Number(userId), licenseNo: v.licenseNo });
+      let vehicleError = null;
+      if (v.vehicleIds.length) {
+        try {
+          await driversService.setVehicles(driver.id, v.vehicleIds.map(Number));
+        } catch (err) {
+          vehicleError = err;
+        }
+      }
+      await Promise.all(DRIVER_VEHICLES_INVALIDATE.map((queryKey) => qc.invalidateQueries({ queryKey })));
       toastSuccess("Şoför eklendi");
+      if (vehicleError) toastError("Araç ataması yapılamadı", `${errorMessage(vehicleError)} Şoförü Düzenle ile tekrar deneyin.`);
       if (tempPassword) setCreated({ email: v.email, password: tempPassword });
       else onHide();
     } catch (err) {
@@ -211,12 +309,17 @@ function DriverCreateForm({ onHide, users, takenUserIds }) {
       <Field label="Ehliyet no" error={errors.licenseNo?.message} required>
         <InputText className="mono" {...register("licenseNo")} />
       </Field>
+      <VehicleAssignField control={control} vehicles={vehicles} driverId={null} nameOfDriver={nameOfDriver} />
     </AppDialog>
   );
 }
 
-function DriverEditForm({ record, onHide, name }) {
+function DriverEditForm({ record, onHide, name, vehicles, nameOfDriver }) {
   const [serverError, setServerError] = useState(null);
+  // Form, key={editId} ile açılışta bir kez kurulur; araç listesi o anki atamalardan alınır.
+  const [currentVehicleIds] = useState(() =>
+    vehicles.items.filter((v) => String(v.assignedDriverId) === String(record?.id)).map((v) => String(v.id))
+  );
   const {
     register,
     control,
@@ -225,13 +328,20 @@ function DriverEditForm({ record, onHide, name }) {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(driverUpdateSchema),
-    defaultValues: { licenseNo: record?.licenseNo ?? "", isActive: Boolean(record?.isActive) },
+    defaultValues: { licenseNo: record?.licenseNo ?? "", isActive: Boolean(record?.isActive), vehicleIds: currentVehicleIds },
   });
-  const save = useEntityMutation((body) => driversService.update(record.id, body), DRIVER_INVALIDATE);
+  const save = useEntityMutation(async ({ body, vehicleIds }) => {
+    const saved = await driversService.update(record.id, body);
+    if (vehicleIds) await driversService.setVehicles(record.id, vehicleIds);
+    return saved;
+  }, DRIVER_VEHICLES_INVALIDATE);
   const onSubmit = handleSubmit(async (v) => {
     setServerError(null);
     try {
-      await save.mutateAsync({ licenseNo: v.licenseNo, isActive: v.isActive });
+      await save.mutateAsync({
+        body: { licenseNo: v.licenseNo, isActive: v.isActive },
+        vehicleIds: vehicleSetChanged(v.vehicleIds, currentVehicleIds) ? v.vehicleIds.map(Number) : null,
+      });
       toastSuccess("Şoför güncellendi");
       onHide();
     } catch (err) {
@@ -248,6 +358,7 @@ function DriverEditForm({ record, onHide, name }) {
         <Field label="Aktif" htmlFor="driver-active">
           <Controller name="isActive" control={control} render={({ field }) => <InputSwitch inputId="driver-active" checked={field.value} onChange={(e) => field.onChange(e.value)} />} />
         </Field>
+        <VehicleAssignField control={control} vehicles={vehicles} driverId={record?.id} nameOfDriver={nameOfDriver} />
       </FormGrid>
       <p className="text-xs muted">Ad, e-posta ve telefon kullanıcı hesabından düzenlenir (Kullanıcılar).</p>
     </AppDialog>

@@ -14,6 +14,8 @@ export const driverSchema = z
     email: z.string().trim(),
     phone: z.string().trim().max(20, "Telefon en fazla 20 karakter olabilir."),
     licenseNo,
+    /** Sabit araçlar (Vehicle id, string). */
+    vehicleIds: z.array(z.string()).default([]),
   })
   .superRefine((v, ctx) => {
     if (v.accountMode === "existing" && !v.userId) ctx.addIssue({ code: "custom", path: ["userId"], message: "Kullanıcı hesabı seçin." });
@@ -24,5 +26,12 @@ export const driverSchema = z
     }
   });
 
-/** DriverUpdateRequest: licenseNo?, isActive?. */
-export const driverUpdateSchema = z.object({ licenseNo, isActive: z.boolean() });
+/** DriverUpdateRequest: licenseNo?, isActive?. Araçlar ayrı uçla: PUT /drivers/{id}/vehicles. */
+export const driverUpdateSchema = z.object({ licenseNo, isActive: z.boolean(), vehicleIds: z.array(z.string()).default([]) });
+
+/** Seçili araç kümesi değişti mi (sıra önemsiz)? */
+export function vehicleSetChanged(next, current) {
+  const a = new Set((next ?? []).map(String));
+  const b = new Set((current ?? []).map(String));
+  return a.size !== b.size || [...a].some((id) => !b.has(id));
+}

@@ -103,7 +103,7 @@ describe("Araç formu", () => {
     fireEvent.change(input("Kapasite"), { target: { value: "16" } });
     submit("vehicle-form");
     expect(await screen.findByText("Bu plaka zaten kayıtlı.")).toBeInTheDocument();
-    expect(vehiclesService.create).toHaveBeenCalledWith({ plate: "34 ABC 123", capacity: 16, model: undefined });
+    expect(vehiclesService.create).toHaveBeenCalledWith({ plate: "34 ABC 123", capacity: 16, model: undefined, ownershipType: "COMPANY" });
   });
 
   it("kapasite 0 iken hata verir", async () => {

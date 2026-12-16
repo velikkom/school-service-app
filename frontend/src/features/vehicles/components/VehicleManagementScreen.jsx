@@ -1,11 +1,12 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "primereact/button";
 import { InputText } from "primereact/inputtext";
 import { InputSwitch } from "primereact/inputswitch";
+import { Dropdown } from "primereact/dropdown";
 import PageMeta from "@/components/layout/PageMeta";
 import AppDialog from "@/components/feedback/AppDialog";
 import ScreenState from "@/components/feedback/ScreenState";
@@ -22,7 +23,10 @@ import { formErrorText } from "@/components/data/formHelpers";
 import { toList } from "@/lib/http/page";
 import { vehiclesService } from "@/features/vehicles/service/vehiclesService";
 import { VEHICLE_INVALIDATE, vehicleKeys } from "@/features/vehicles/hooks/keys";
-import { VEHICLE_DEFAULTS, normalizePlate, vehicleSchema } from "@/features/vehicles/schemas/vehicleSchema";
+import { RENTED, VEHICLE_DEFAULTS, assignedDriverBody, normalizePlate, vehicleSchema } from "@/features/vehicles/schemas/vehicleSchema";
+import { useDriverOptions } from "@/features/drivers/hooks/useDriverOptions";
+import StatusBadge from "@/components/ui/StatusBadge";
+import { optionsOf } from "@/lib/formatting/labels";
 
 /** /araclar (ADMIN) — araç listesi, yeni/düzenle dialogu, pasife alma. Plaka benzersiz (409). */
 export default function VehicleManagementScreen() {
@@ -40,6 +44,7 @@ function VehicleList() {
   const list = useListState({ q: "", isActive: "" });
   const query = useListQuery(vehicleKeys.list(), vehiclesService.list, list.params);
   const dlg = useDialogParams();
+  const drivers = useDriverOptions();
   const rows = toList(query.data);
   const fromList = dlg.editId ? rows.find((r) => String(r.id) === dlg.editId) : undefined;
   const toggle = useEntityMutation(({ id, isActive }) => vehiclesService.update(id, { isActive }), VEHICLE_INVALIDATE);
@@ -80,6 +85,8 @@ function VehicleList() {
           { key: "plate", header: "Plaka", main: true, body: (v) => <VehiclePlate plate={v.plate} /> },
           { key: "model", header: "Model", body: (v) => <MainCell title={v.model || "Model belirtilmedi"} /> },
           { key: "capacity", header: "Kapasite", body: (v) => <span className="mono">{v.capacity} kişi</span> },
+          { key: "ownership", header: "Tür", body: (v) => <StatusBadge group="vehicleOwnership" value={v.ownershipType ?? "COMPANY"} /> },
+          { key: "driver", header: "Sabit şoför", body: (v) => drivers.nameOf(v.assignedDriverId) ?? <span className="muted">Atanmadı</span> },
           { key: "status", header: "Durum", body: (v) => <ActiveBadge value={v.isActive} /> },
         ]}
         rowActions={(v) => (
@@ -92,23 +99,31 @@ function VehicleList() {
             )}
           </>
         )}
-        footnote="Araçlar silinmez; kullanım dışı araçları pasife alın. Plaka sistemde benzersizdir."
+        footnote="Araçlar silinmez; kullanım dışı araçları pasife alın. Plaka sistemde benzersizdir. Şirket aracında sabit şoför yeni seferde önerilir; şoförüyle kiralık aracın şoförü seferde otomatik gelir (gerekirse o sefer için yedek yazılır)."
       />
-      <VehicleFormDialog visible={dlg.isNew || Boolean(dlg.editId)} editId={dlg.editId} fromList={fromList} onHide={dlg.close} />
+      <VehicleFormDialog
+        visible={dlg.isNew || Boolean(dlg.editId)}
+        editId={dlg.editId}
+        fromList={fromList}
+        onHide={dlg.close}
+        drivers={drivers}
+      />
     </>
   );
 }
 
-function VehicleFormDialog({ visible, editId, fromList, onHide }) {
+function VehicleFormDialog({ visible, editId, fromList, onHide, drivers }) {
   const { record, isLoading, error } = useRecord(vehicleKeys.detail(), vehiclesService.get, editId, fromList);
   return (
     <RecordGate visible={visible} onHide={onHide} title="Aracı düzenle" isLoading={isLoading} error={error}>
-      <VehicleForm key={editId ?? "new"} record={editId ? record : null} editId={editId} onHide={onHide} />
+      <VehicleForm key={editId ?? "new"} record={editId ? record : null} editId={editId} onHide={onHide} drivers={drivers} />
     </RecordGate>
   );
 }
 
-export function VehicleForm({ record, editId, onHide }) {
+const NO_DRIVERS = { options: [], nameOf: () => null, loading: false };
+
+export function VehicleForm({ record, editId, onHide, drivers = NO_DRIVERS }) {
   const isEdit = Boolean(editId);
   const [serverError, setServerError] = useState(null);
   const {
@@ -120,15 +135,25 @@ export function VehicleForm({ record, editId, onHide }) {
   } = useForm({
     resolver: zodResolver(vehicleSchema),
     defaultValues: record
-      ? { plate: record.plate ?? "", capacity: record.capacity != null ? String(record.capacity) : "", model: record.model ?? "", isActive: Boolean(record.isActive) }
+      ? {
+          plate: record.plate ?? "",
+          capacity: record.capacity != null ? String(record.capacity) : "",
+          model: record.model ?? "",
+          isActive: Boolean(record.isActive),
+          ownershipType: record.ownershipType ?? "COMPANY",
+          assignedDriverId: record.assignedDriverId != null ? String(record.assignedDriverId) : "",
+        }
       : VEHICLE_DEFAULTS,
   });
+  const rented = useWatch({ control, name: "ownershipType" }) === RENTED;
   const save = useEntityMutation((body) => (isEdit ? vehiclesService.update(editId, body) : vehiclesService.create(body)), VEHICLE_INVALIDATE);
 
   const onSubmit = handleSubmit(async (v) => {
     setServerError(null);
     const body = { plate: normalizePlate(v.plate), capacity: Number(v.capacity), model: v.model || undefined };
     if (isEdit) body.isActive = v.isActive;
+    if (!isEdit || v.ownershipType !== (record?.ownershipType ?? "COMPANY")) body.ownershipType = v.ownershipType;
+    Object.assign(body, assignedDriverBody(v.assignedDriverId, isEdit ? record?.assignedDriverId : null));
     try {
       await save.mutateAsync(body);
       toastSuccess(isEdit ? "Araç güncellendi" : "Araç eklendi");
@@ -160,6 +185,52 @@ export function VehicleForm({ record, editId, onHide }) {
         </Field>
         <Field label="Model" error={errors.model?.message}>
           <InputText {...register("model")} />
+        </Field>
+        <Field label="Tür" htmlFor="vehicle-ownership" required>
+          <Controller
+            name="ownershipType"
+            control={control}
+            render={({ field }) => (
+              <Dropdown inputId="vehicle-ownership" value={field.value} onChange={(e) => field.onChange(e.value)} options={optionsOf("vehicleOwnership")} />
+            )}
+          />
+        </Field>
+        <Field
+          label={rented ? "Şoför" : "Sabit şoför"}
+          htmlFor="vehicle-driver"
+          required={rented}
+          error={errors.assignedDriverId?.message}
+          help={
+            rented
+              ? "Zorunlu. Bu şoför başka araca atanamaz. Seferde otomatik gelir; gelemezse o sefer için yedek şoför yazılabilir."
+              : "İsteğe bağlı. Bir şirket şoförüne birden çok araç atanabilir."
+          }
+        >
+          <Controller
+            name="assignedDriverId"
+            control={control}
+            render={({ field }) => {
+              const current = record?.assignedDriverId != null ? String(record.assignedDriverId) : "";
+              // Mevcut atama pasif bir şoföre aitse de adıyla görünsün.
+              const options =
+                current && !drivers.options.some((o) => o.value === current)
+                  ? [{ value: current, label: `${drivers.nameOf(current)} (pasif)` }, ...drivers.options]
+                  : drivers.options;
+              return (
+                <Dropdown
+                  inputId="vehicle-driver"
+                  value={field.value || null}
+                  onChange={(e) => field.onChange(e.value ?? "")}
+                  options={options}
+                  placeholder={drivers.loading ? "Yükleniyor…" : "Atanmadı"}
+                  showClear={!rented}
+                  filter
+                  emptyMessage="Aktif şoför yok"
+                  emptyFilterMessage="Sonuç yok"
+                />
+              );
+            }}
+          />
         </Field>
         {isEdit && (
           <Field label="Aktif" htmlFor="vehicle-active" help="Pasif araç yeni seferlerde seçilemez.">
