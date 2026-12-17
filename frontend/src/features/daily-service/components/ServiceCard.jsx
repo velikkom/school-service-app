@@ -21,13 +21,16 @@ const RouteMap = dynamic(() => import("@/components/map/RouteMap"), { ssr: false
 function LiveLocation({ entry }) {
   const q = useLatestLocation(entry.tripId);
   const stop = entry.stopLatitude != null ? [{ id: entry.stopId, lat: entry.stopLatitude, lng: entry.stopLongitude, seq: "★", title: entry.stopName, note: entry.stopNote, highlight: true }] : [];
-  const map = q.data || stop.length ? (
+  // V23: güzergâhın okulu da işaretlenir. Veli yalnız kendi durağını gördüğü için durak–okul arasına çizgi çekilmez.
+  const school = entry.schoolLatitude != null && entry.schoolLongitude != null ? { lat: entry.schoolLatitude, lng: entry.schoolLongitude, name: entry.schoolName } : null;
+  const map = q.data || stop.length || school ? (
     <RouteMap
       stops={stop}
+      school={school}
       vehicle={q.data ? { lat: q.data.lat, lng: q.data.lng, offline: q.data.isOffline } : null}
       height={260}
       fitKey={`parent-${entry.tripId}-${Boolean(q.data)}`}
-      ariaLabel="Servis aracı ve durağınız"
+      ariaLabel={school ? "Servis aracı, durağınız ve okul" : "Servis aracı ve durağınız"}
     />
   ) : null;
   if (q.isPending) return <LocationPanel state="loading" compact />;

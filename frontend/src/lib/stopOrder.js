@@ -1,5 +1,5 @@
 // Durakları konumlarına göre kısa bir yol sırasına dizer (zikzak rotayı önlemek için).
-// İlk durak sabit kalır (yönetici başlangıcı seçer); en yakın komşu ile başlar, 2-opt ile kesişen
+// Okul verilmezse ilk durak sabit kalır (yönetici başlangıcı seçer); okul verilirse yol okula bağlanır (V23); en yakın komşu ile başlar, 2-opt ile kesişen
 // kenarları düzeltir. Konumu olmayan duraklar mevcut sıralarıyla sona eklenir.
 
 const R = 6371000;
@@ -20,15 +20,37 @@ export function pathLength(stops) {
   return total;
 }
 
-/** stops: sıralı durak listesi ({ id, latitude, longitude }). Yeni sırayı döner (aynı nesneler). */
-export function orderByProximity(stops) {
+/**
+ * stops: sıralı durak listesi ({ id, latitude, longitude }). Yeni sırayı döner (aynı nesneler).
+ *
+ * options.school ({ latitude, longitude }) ve options.direction (V23): okulun konumu varsa yol okula bağlanır —
+ *  - AFTERNOON (Dağıtım): yol okuldan başlar; okuldan en yakın komşu, ardından okul sabit başlangıç olarak 2-opt.
+ *  - MORNING (Toplama): yol aynı şekilde okuldan dışarı doğru kurulur ve ters çevrilir; böylece okulda biter.
+ * Okul (veya konumu) yoksa eski davranış: ilk konumlu durak sabit başlangıçtır. Okul sonuç listesinde yer almaz.
+ */
+export function orderByProximity(stops, { school = null, direction } = {}) {
   const located = stops.filter(hasLocation);
   const unlocated = stops.filter((s) => !hasLocation(s));
-  if (located.length < 3) return [...stops];
+  const anchored = school != null && hasLocation(school);
 
+  if (anchored) {
+    // Okul sabit başlangıçken 2 durak bile sıralanabilir.
+    if (located.length < 2) return [...stops];
+    const path = improve(nearestNeighbour(school, located));
+    const ordered = path.slice(1); // okulu çıkar
+    if (direction !== "AFTERNOON") ordered.reverse(); // Toplama: okula doğru biter
+    return [...ordered, ...unlocated];
+  }
+
+  if (located.length < 3) return [...stops];
   // İlk konumlu durak başlangıç (listede başta değilse de onu esas alır).
-  const start = located[0];
-  const rest = located.slice(1);
+  const path = improve(nearestNeighbour(located[0], located.slice(1)));
+  return [...path, ...unlocated];
+}
+
+/** start'tan başlayıp her adımda en yakın durağa giden yol ([start, ...rest]). */
+function nearestNeighbour(start, candidates) {
+  const rest = [...candidates];
   const path = [start];
   while (rest.length) {
     const last = path[path.length - 1];
@@ -38,8 +60,11 @@ export function orderByProximity(stops) {
     }
     path.push(rest.splice(best, 1)[0]);
   }
+  return path;
+}
 
-  // 2-opt (açık yol, başlangıç sabit): kenarları ters çevirerek toplam yolu kısalt.
+/** 2-opt (açık yol, başlangıç sabit): kenarları ters çevirerek toplam yolu kısaltır (yerinde). */
+function improve(path) {
   let improved = true;
   for (let guard = 0; improved && guard < 50; guard++) {
     improved = false;
@@ -59,5 +84,5 @@ export function orderByProximity(stops) {
       }
     }
   }
-  return [...path, ...unlocated];
+  return path;
 }

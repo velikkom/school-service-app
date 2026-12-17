@@ -10,6 +10,7 @@ import com.okulservisi.backend.auth.security.AuthenticatedUser;
 import com.okulservisi.backend.route.entity.RouteDirection;
 import com.okulservisi.backend.route.entity.StudentRouteAssignment;
 import com.okulservisi.backend.route.repository.StudentRouteAssignmentRepository;
+import com.okulservisi.backend.school.entity.School;
 import com.okulservisi.backend.student.policy.StudentAccessGuard;
 import com.okulservisi.backend.trip.dto.response.DailyServiceEntryResponse;
 import com.okulservisi.backend.trip.entity.Trip;
@@ -74,6 +75,7 @@ public class DailyServiceQueryService {
                 .map(i -> new DailyServiceEntryResponse.IncidentSummary(i.getType(), i.getDelayMinutes(), i.getNote(),
                         i.getCreatedAt()))
                 .orElse(null);
+        School school = trip.getRoute().getSchool();
         return new DailyServiceEntryResponse(
                 trip.getId(),
                 trip.getDirection(),
@@ -94,6 +96,9 @@ public class DailyServiceQueryService {
                 trip.getCancellationReason(),
                 assignment.getStop().getLatitude() == null ? null : assignment.getStop().getLatitude().doubleValue(),
                 assignment.getStop().getLongitude() == null ? null : assignment.getStop().getLongitude().doubleValue(),
-                assignment.getStop().getNote());
+                assignment.getStop().getNote(),
+                school == null ? null : school.getName(),
+                school == null || school.getLatitude() == null ? null : school.getLatitude().doubleValue(),
+                school == null || school.getLongitude() == null ? null : school.getLongitude().doubleValue());
     }
 }

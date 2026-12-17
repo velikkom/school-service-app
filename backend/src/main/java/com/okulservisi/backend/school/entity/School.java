@@ -36,6 +36,13 @@ public class School extends BaseAuditable {
     @Column(name = "phone")
     private String phone;
 
+    /** V23: okulun haritadaki yeri (ikisi birlikte ya da ikisi de {@code null}; DB CHECK'li). */
+    @Column(name = "latitude", precision = 9, scale = 6)
+    private java.math.BigDecimal latitude;
+
+    @Column(name = "longitude", precision = 9, scale = 6)
+    private java.math.BigDecimal longitude;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 }

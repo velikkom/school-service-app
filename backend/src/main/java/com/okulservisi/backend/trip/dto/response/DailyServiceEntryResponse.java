@@ -34,7 +34,11 @@ public record DailyServiceEntryResponse(
         /* V22: öğrencinin durağının haritadaki yeri ve tarif notu (veli "Servisim nerede" haritası). */
         Double stopLatitude,
         Double stopLongitude,
-        String stopNote) {
+        String stopNote,
+        /* V23: güzergâhın okulu (yoksa / konumu yoksa null). */
+        String schoolName,
+        Double schoolLatitude,
+        Double schoolLongitude) {
 
     public record IncidentSummary(TripIncidentType type, Integer delayMinutes, String note, Instant createdAt) {
     }

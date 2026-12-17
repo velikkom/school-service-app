@@ -4,7 +4,7 @@ const TIME_RE = /^\d{2}:\d{2}(:\d{2})?$/;
 
 /**
  * RouteCreateRequest (API §7): name*, direction* (MORNING = Toplama, AFTERNOON = Dağıtım), targetTime (V22,
- * isteğe bağlı "HH:mm": Toplamada okula varış, Dağıtımda okuldan çıkış). Güncelleme + isActive.
+ * isteğe bağlı "HH:mm": Toplamada okula varış, Dağıtımda okuldan çıkış), schoolId (V23, isteğe bağlı). Güncelleme + isActive.
  */
 export const routeSchema = z.object({
   name: z.string().trim().min(1, "Güzergâh adı zorunludur.").max(150, "Güzergâh adı en fazla 150 karakter olabilir."),
@@ -14,8 +14,28 @@ export const routeSchema = z.object({
     .trim()
     .refine((v) => v === "" || TIME_RE.test(v), "Saat SS:DD biçiminde olmalıdır.")
     .default(""),
+  /** V23: güzergâhın okulu (isteğe bağlı; boş = okul yok). */
+  schoolId: z.string().default(""),
   isActive: z.boolean(),
 });
+
+/**
+ * Form → RouteCreate/UpdateRequest. Yeni kayıtta okul yalnız seçildiyse gönderilir; düzenlemede okul değiştiyse
+ * `schoolId`, kaldırıldıysa `clearSchool: true` (V23) gönderilir.
+ */
+export function routeToBody(v, record = null) {
+  const body = { name: v.name, direction: v.direction, targetTime: v.targetTime ? v.targetTime.slice(0, 5) : null };
+  const schoolId = v.schoolId ? Number(v.schoolId) : null;
+  if (!record) {
+    if (schoolId != null) body.schoolId = schoolId;
+    return body;
+  }
+  body.isActive = v.isActive;
+  const before = record.schoolId ?? null;
+  if (schoolId != null && schoolId !== Number(before)) body.schoolId = schoolId;
+  else if (schoolId == null && before != null) body.clearSchool = true;
+  return body;
+}
 
 /** Yöne göre hedef saat etiketi. */
 export const targetTimeLabel = (direction) => (direction === "AFTERNOON" ? "Okuldan çıkış saati" : "Okula varış saati");

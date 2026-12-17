@@ -1,6 +1,7 @@
 package com.okulservisi.backend.route.service.impl;
 
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
+import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.NotFoundException;
 import com.okulservisi.backend.route.dto.request.RouteCreateRequest;
 import com.okulservisi.backend.route.dto.request.RouteUpdateRequest;
@@ -10,6 +11,8 @@ import com.okulservisi.backend.route.mapper.RouteMapper;
 import com.okulservisi.backend.route.repository.RouteRepository;
 import com.okulservisi.backend.route.repository.RouteSpecifications;
 import com.okulservisi.backend.route.service.RouteService;
+import com.okulservisi.backend.school.entity.School;
+import com.okulservisi.backend.school.repository.SchoolRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,6 +31,7 @@ public class RouteServiceImpl implements RouteService {
 
     private final RouteRepository routeRepository;
     private final RouteMapper routeMapper;
+    private final SchoolRepository schoolRepository;
 
     @Override
     public Page<Route> list(String q, RouteDirection direction, Boolean isActive, AuthenticatedUser principal,
@@ -82,6 +86,9 @@ public class RouteServiceImpl implements RouteService {
         route.setName(request.name());
         route.setDirection(request.direction());
         route.setTargetTime(request.targetTime());
+        if (request.schoolId() != null) {
+            route.setSchool(requireSchool(request.schoolId()));
+        }
         route.setActive(true);
         return routeRepository.save(route);
     }
@@ -90,7 +97,22 @@ public class RouteServiceImpl implements RouteService {
     @Transactional
     public Route update(Long id, RouteUpdateRequest request) {
         Route route = getById(id);
+        boolean clearSchool = Boolean.TRUE.equals(request.clearSchool());
+        if (clearSchool && request.schoolId() != null) {
+            throw new BadRequestException("clearSchool ile schoolId birlikte gönderilemez.");
+        }
         routeMapper.updateFromRequest(route, request);
+        if (clearSchool) {
+            route.setSchool(null);
+        } else if (request.schoolId() != null) {
+            route.setSchool(requireSchool(request.schoolId()));
+        }
         return routeRepository.save(route);
+    }
+
+    /** V23: olmayan okul id'si istemci hatasıdır (400, 404 değil). Pasif okul bağlanabilir. */
+    private School requireSchool(Long schoolId) {
+        return schoolRepository.findById(schoolId)
+                .orElseThrow(() -> new BadRequestException("Belirtilen schoolId'ye sahip okul bulunamadı."));
     }
 }

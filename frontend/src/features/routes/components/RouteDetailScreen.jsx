@@ -37,6 +37,16 @@ import styles from "../style/routes.module.scss";
 const located_ = (s) => s.latitude != null && s.longitude != null;
 const km = (m) => `${(m / 1000).toFixed(1)} km`;
 
+/** Okul dahil yol uzunluğu: Toplamada son duraktan okula, Dağıtımda okuldan ilk durağa. */
+const routeLength = (list, school, direction) => {
+  const pts = list.filter(located_);
+  if (!school) return pathLength(pts);
+  return pathLength(direction === "AFTERNOON" ? [school, ...pts] : [...pts, school]);
+};
+
+const anchorText = (school, direction) =>
+  !school ? "İlk durak başta kalır." : direction === "AFTERNOON" ? "Yol okuldan başlar (okula en yakın durak ilk olur)." : "Yol okulda biter (okula en yakın durak son olur).";
+
 /**
  * /guzergahlar/[id] (ADMIN) — güzergâh bilgisi + duraklar. V20: öğrencinin evi kendi durağıdır; ev durakları
  * Öğrenci Atamaları'ndan atama yapılınca otomatik oluşur. Yönetici sırayı (yukarı/aşağı) ve saati düzenler;
@@ -74,6 +84,17 @@ function RouteDetail({ id }) {
                   )}
                   <ActiveBadge value={r.isActive} />
                 </div>
+                <span className={styles.school}>
+                  <i className="pi pi-building" aria-hidden="true" />{" "}
+                  {r.schoolName ? (
+                    <>
+                      {r.schoolName}
+                      {r.schoolLatitude == null && <span className="muted"> · okulun konumu işaretli değil</span>}
+                    </>
+                  ) : (
+                    <span className="muted">Okul seçilmemiş</span>
+                  )}
+                </span>
               </div>
               <Button label="Düzenle" icon="pi pi-pencil" severity="secondary" outlined onClick={() => dlg.openEdit(r.id)} />
             </section>
@@ -98,6 +119,13 @@ function StopsPanel({ route }) {
   const reorder = useEntityMutation((ids) => routesService.reorderStops(route.id, ids), [routeKeys.stops(route.id)]);
   const homeCount = stops.filter((s) => s.kind === "HOME").length;
   const located = stops.filter((s) => s.latitude != null).length;
+  // V23: güzergâhın okulu (konumu varsa) haritada işaretlenir ve sıralamada yolun ucu olur.
+  const school =
+    route.schoolLatitude != null && route.schoolLongitude != null
+      ? { latitude: route.schoolLatitude, longitude: route.schoolLongitude, name: route.schoolName }
+      : null;
+  const mapSchool = school ? { lat: school.latitude, lng: school.longitude, name: school.name } : null;
+  const minToOrder = school ? 2 : 3;
   const place = useEntityMutation(
     ({ stopId, latitude, longitude }) => routesService.updateStop(route.id, stopId, { latitude, longitude }),
     [routeKeys.stops(route.id)]
@@ -133,7 +161,7 @@ function StopsPanel({ route }) {
   };
 
   const autoOrder = () => {
-    const ordered = orderByProximity(stops);
+    const ordered = orderByProximity(stops, { school, direction: route.direction });
     if (ordered.every((s, i) => s.id === stops[i].id)) {
       toastSuccess("Sıra zaten en kısa yola göre");
       return;
@@ -141,7 +169,7 @@ function StopsPanel({ route }) {
     runConfirmed(
       {
         title: "Konuma göre sırala",
-        message: `Duraklar haritadaki konumlarına göre en kısa yol sırasına dizilecek (yaklaşık ${km(pathLength(stops.filter(located_)))} → ${km(pathLength(ordered.filter(located_)))}). İlk durak başta kalır, planlanan saatler yeni sıraya göre baştan sona dağıtılır.`,
+        message: `Duraklar haritadaki konumlarına göre en kısa yol sırasına dizilecek (yaklaşık ${km(routeLength(stops, school, route.direction))} → ${km(routeLength(ordered, school, route.direction))}). ${anchorText(school, route.direction)} Planlanan saatler yeni sıraya göre baştan sona dağıtılır.`,
         acceptLabel: "Sırala",
         tone: "info",
         success: "Duraklar konuma göre sıralandı",
@@ -191,7 +219,14 @@ function StopsPanel({ route }) {
             <Button label="Vazgeç" size="small" text onClick={() => setPicking(null)} />
           </Notice>
         )}
-        <RouteMap stops={mapStops} onMapClick={onMapClick} onStopDrag={setLocation} fitKey={`route-${route.id}-${located > 0}`} />
+        {!school && (
+          <p className="muted text-xs">
+            {route.schoolId
+              ? "Okulun konumu işaretli değil; Okullar ekranından işaretlenirse haritada ve sıralamada kullanılır."
+              : "Güzergâha okul seçilirse (Düzenle) okul haritada gösterilir ve sıralama okula göre yapılır."}
+          </p>
+        )}
+        <RouteMap stops={mapStops} school={mapSchool} direction={route.direction} onMapClick={onMapClick} onStopDrag={setLocation} fitKey={`route-${route.id}-${located > 0}`} />
       </Card>
       <ManagementList
         title="Duraklar"
@@ -201,7 +236,7 @@ function StopsPanel({ route }) {
         paginated={false}
         actions={
           <div className="row">
-            <Button label="Konuma göre sırala" icon="pi pi-sort-amount-down" severity="secondary" outlined disabled={located < 3 || reorder.isPending} onClick={autoOrder} />
+            <Button label="Konuma göre sırala" icon="pi pi-sort-amount-down" severity="secondary" outlined disabled={located < minToOrder || reorder.isPending} onClick={autoOrder} />
             <Button label="Tek durakta birleştir" icon="pi pi-sitemap" severity="secondary" outlined disabled={stops.length < 2} onClick={() => setMerging(true)} />
             <Button label="Ortak durak ekle" icon="pi pi-plus" severity="secondary" outlined onClick={() => setEditing({})} />
           </div>

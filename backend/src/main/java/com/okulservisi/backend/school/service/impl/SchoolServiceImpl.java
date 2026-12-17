@@ -1,6 +1,7 @@
 package com.okulservisi.backend.school.service.impl;
 
 import com.okulservisi.backend.common.validation.TrPhone;
+import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
 import com.okulservisi.backend.school.dto.request.SchoolCreateRequest;
@@ -10,6 +11,7 @@ import com.okulservisi.backend.school.mapper.SchoolMapper;
 import com.okulservisi.backend.school.repository.SchoolRepository;
 import com.okulservisi.backend.school.repository.SchoolSpecifications;
 import com.okulservisi.backend.school.service.SchoolService;
+import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -48,6 +50,7 @@ public class SchoolServiceImpl implements SchoolService {
         school.setName(request.name());
         school.setAddress(request.address());
         school.setPhone(TrPhone.normalize(request.phone()));
+        applyLocation(school, request.latitude(), request.longitude(), false);
         school.setActive(true);
         return schoolRepository.save(school);
     }
@@ -66,6 +69,26 @@ public class SchoolServiceImpl implements SchoolService {
         if (request.phone() != null) {
             school.setPhone(TrPhone.normalize(request.phone()));
         }
+        applyLocation(school, request.latitude(), request.longitude(), Boolean.TRUE.equals(request.clearLocation()));
         return schoolRepository.save(school);
+    }
+
+    /** V23 — durak konumuyla (StopServiceImpl) aynı kural ve mesajlar. */
+    private static void applyLocation(School school, BigDecimal lat, BigDecimal lng, boolean clear) {
+        if (clear) {
+            if (lat != null || lng != null) {
+                throw new BadRequestException("clearLocation ile enlem/boylam birlikte gönderilemez.");
+            }
+            school.setLatitude(null);
+            school.setLongitude(null);
+            return;
+        }
+        if ((lat == null) != (lng == null)) {
+            throw new BadRequestException("Enlem ve boylam birlikte gönderilmelidir.");
+        }
+        if (lat != null) {
+            school.setLatitude(lat);
+            school.setLongitude(lng);
+        }
     }
 }

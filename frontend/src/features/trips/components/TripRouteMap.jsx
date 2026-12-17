@@ -21,6 +21,13 @@ const RouteMap = dynamic(() => import("@/components/map/RouteMap"), { ssr: false
  */
 export default function TripRouteMap({ trip, location }) {
   const stopsQuery = useQuery({ queryKey: routeKeys.stops(trip.routeId), queryFn: () => routesService.stops(trip.routeId), enabled: Boolean(trip.routeId) });
+  // V23: güzergâhın okulu (Toplama okulda biter, Dağıtım okuldan başlar). Gelmezse harita okulsuz çizilir.
+  const routeQuery = useQuery({
+    queryKey: [...routeKeys.detail(), String(trip.routeId)],
+    queryFn: () => routesService.get(trip.routeId),
+    enabled: Boolean(trip.routeId),
+    staleTime: 60_000,
+  });
   const open = trip.status === "PLANNED" || trip.status === "IN_PROGRESS";
   const roster = useRoster(trip.id, { enabled: open, live: trip.status === "IN_PROGRESS" });
   const stops = [...toList(stopsQuery.data)].sort((a, b) => a.sequenceNo - b.sequenceNo);
@@ -40,6 +47,9 @@ export default function TripRouteMap({ trip, location }) {
     note: s.note,
     highlight: next?.id === s.id,
   }));
+  const route = routeQuery.data;
+  const school =
+    route?.schoolLatitude != null && route?.schoolLongitude != null ? { lat: route.schoolLatitude, lng: route.schoolLongitude, name: route.schoolName } : null;
   const vehicle = location ? { lat: location.lat, lng: location.lng, offline: location.isOffline } : null;
   const nextRows = next ? byStop.get(next.id) ?? [] : [];
 
@@ -67,13 +77,13 @@ export default function TripRouteMap({ trip, location }) {
           </div>
         </Card>
       )}
-      <Card title="Güzergâh haritası" subtitle={`${stops.length} durak`}>
+      <Card title="Güzergâh haritası" subtitle={`${stops.length} durak${route?.schoolName ? ` · ${route.schoolName}` : ""}`}>
         {missing > 0 && (
           <Notice tone="warn">
             {missing} durağın konumu işaretlenmemiş; bu duraklar haritada görünmez. Yönetici güzergâh ekranından işaretleyebilir.
           </Notice>
         )}
-        <RouteMap stops={mapStops} vehicle={vehicle} fitKey={`trip-${trip.id}`} />
+        <RouteMap stops={mapStops} vehicle={vehicle} school={school} direction={trip.direction} fitKey={`trip-${trip.id}`} />
         <ol className={styles.stopList} aria-label="Durak sırası">
           {stops.map((s) => (
             <li key={s.id} className={next?.id === s.id ? styles.stopNext : undefined}>

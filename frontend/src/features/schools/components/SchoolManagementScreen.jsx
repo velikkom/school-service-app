@@ -1,7 +1,8 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import dynamic from "next/dynamic";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "primereact/button";
 import { InputText } from "primereact/inputtext";
@@ -21,7 +22,13 @@ import { formErrorText } from "@/components/data/formHelpers";
 import { toList } from "@/lib/http/page";
 import { schoolsService } from "@/features/schools/service/schoolsService";
 import { SCHOOL_INVALIDATE, schoolKeys } from "@/features/schools/hooks/keys";
-import { SCHOOL_DEFAULTS, schoolSchema } from "@/features/schools/schemas/schoolSchema";
+import { SCHOOL_DEFAULTS, schoolSchema, schoolToBody, schoolToForm } from "@/features/schools/schemas/schoolSchema";
+import StatusBadge from "@/components/ui/StatusBadge";
+import styles from "../style/schools.module.scss";
+
+const RouteMap = dynamic(() => import("@/components/map/RouteMap"), { ssr: false, loading: () => <ScreenState kind="loading" rows={2} /> });
+
+const hasLocation = (s) => s?.latitude != null && s?.longitude != null;
 import PhoneInput from "@/components/ui/PhoneInput";
 import { formatPhone, phoneFormValue } from "@/lib/formatting/phone";
 
@@ -81,6 +88,16 @@ function SchoolList() {
           { key: "name", header: "Okul", main: true, body: (s) => <MainCell title={s.name} sub={s.address} /> },
           { key: "phone", header: "Telefon", body: (s) => formatPhone(s.phone) },
           {
+            key: "location",
+            header: "Konum",
+            body: (s) =>
+              hasLocation(s) ? (
+                <StatusBadge tone="ok" icon="pi-map-marker" label="Konum var" />
+              ) : (
+                <StatusBadge tone="muted" icon="pi-map-marker" label="Konum yok" />
+              ),
+          },
+          {
             key: "status",
             header: "Durum",
             body: (s) => (
@@ -125,19 +142,19 @@ function SchoolForm({ record, editId, onHide }) {
     control,
     handleSubmit,
     setError,
+    setValue,
+    trigger,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schoolSchema),
-    defaultValues: record
-      ? { name: record.name ?? "", address: record.address ?? "", phone: phoneFormValue(record.phone), isActive: Boolean(record.isActive) }
-      : SCHOOL_DEFAULTS,
+    defaultValues: record ? schoolToForm(record, phoneFormValue) : SCHOOL_DEFAULTS,
   });
+  const [latitude, longitude, name] = useWatch({ control, name: ["latitude", "longitude", "name"] });
   const save = useEntityMutation((body) => (isEdit ? schoolsService.update(editId, body) : schoolsService.create(body)), SCHOOL_INVALIDATE);
 
   const onSubmit = handleSubmit(async (v) => {
     setServerError(null);
-    const body = { name: v.name, address: v.address || undefined, phone: v.phone || undefined };
-    if (isEdit) body.isActive = v.isActive;
+    const body = schoolToBody(v, isEdit ? record : null);
     try {
       await save.mutateAsync(body);
       toastSuccess(isEdit ? "Okul güncellendi" : "Okul eklendi");
@@ -158,6 +175,7 @@ function SchoolForm({ record, editId, onHide }) {
       onSubmit={onSubmit}
       submitting={save.isPending}
       formId="school-form"
+      wide
     >
       {serverError && <Notice tone="danger" title="Kaydedilemedi">{serverError}</Notice>}
       <FormGrid>
@@ -179,7 +197,64 @@ function SchoolForm({ record, editId, onHide }) {
             />
           </Field>
         )}
+        <div className={styles.locationField} role="group" aria-labelledby="school-location-label">
+          <span id="school-location-label" className={styles.locationLabel}>
+            Okulun konumu
+          </span>
+          <SchoolLocationPicker
+            latitude={latitude}
+            longitude={longitude}
+            name={name}
+            fitKey={`school-${editId ?? "new"}`}
+            onChange={(lat, lng) => {
+              // İkisi birlikte yazılıp birlikte doğrulanır; tek tek doğrulamak "birlikte olmalı" hatasını enlem
+              // alanında asılı bırakıyordu (boylam henüz yazılmamışken çalışan doğrulamadan).
+              setValue("latitude", lat, { shouldDirty: true });
+              setValue("longitude", lng, { shouldDirty: true });
+              trigger(["latitude", "longitude"]);
+            }}
+          />
+          {errors.latitude?.message ? (
+            <span className={styles.error} role="alert">
+              {errors.latitude.message}
+            </span>
+          ) : (
+            <span className={styles.help}>
+              Haritaya tıklayarak okulu işaretleyin, iğneyi sürükleyerek düzeltin. Toplama güzergâhları okulda biter, Dağıtım okuldan başlar.
+            </span>
+          )}
+        </div>
       </FormGrid>
     </AppDialog>
+  );
+}
+
+/** Okul konumu seçici (V23): tıkla = iğne koy, sürükle = düzelt, "Konumu temizle". Enlem/boylam salt-okunur gösterilir. */
+function SchoolLocationPicker({ latitude, longitude, name, fitKey, onChange }) {
+  const located = latitude != null && longitude != null;
+  const school = located ? { lat: latitude, lng: longitude, name: name || "Okul" } : null;
+  return (
+    <div className="stack">
+      <RouteMap
+        school={school}
+        onMapClick={(lat, lng) => onChange(lat, lng)}
+        onSchoolDrag={(lat, lng) => onChange(lat, lng)}
+        height={280}
+        fitKey={fitKey}
+        ariaLabel="Okulun konumu"
+      />
+      <div className={styles.coords}>
+        <span className="text-sm" aria-live="polite">
+          {located ? (
+            <>
+              <i className="pi pi-map-marker" aria-hidden="true" /> Enlem <b className="mono">{latitude}</b> · Boylam <b className="mono">{longitude}</b>
+            </>
+          ) : (
+            <span className="muted">Konum işaretlenmedi — haritada okulun yerine tıklayın.</span>
+          )}
+        </span>
+        {located && <Button type="button" label="Konumu temizle" icon="pi pi-times" size="small" text severity="secondary" onClick={() => onChange(null, null)} />}
+      </div>
+    </div>
   );
 }

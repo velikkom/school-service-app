@@ -1,0 +1,36 @@
+@use "tokens" as *;
+
+.coords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-height: var(--tap, 40px);
+  overflow-wrap: anywhere;
+}
+
+.locationField {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.locationLabel {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.help {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.error {
+  font-size: 12.5px;
+  color: var(--danger);
+  font-weight: 600;
+}
