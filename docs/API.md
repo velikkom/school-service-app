@@ -255,6 +255,10 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
     duraklar silinir (veli durak talebinde seçilmiş olan kalır). Konum verilmezse ilk konumlu durağınki
     kullanılır. Yanıt: birleşmiş `StopResponse` (öğrencileriyle). Aynı id tekrarı / tek durak `400`, başka
     güzergâhın durağı `404`.
+- 2026-12-17 (V23) — **güzergâhın okulu.** `Route.schoolId` (isteğe bağlı; create ve PATCH; olmayan id `400`;
+  PATCH'te `clearSchool: true` bağı kaldırır, `schoolId` ile birlikte `400`). `RouteResponse` ek alanlar:
+  `schoolId`, `schoolName`, `schoolLatitude`, `schoolLongitude` (okul yoksa / konumu yoksa `null`). Toplamada
+  güzergâh bu okulda biter, Dağıtımda bu okuldan başlar (haritalar ve "Konuma göre sırala" bunu kullanır).
 
 ## 8. Öğrenci atamaları (`/api/assignments`)
 
@@ -458,7 +462,10 @@ deseni).
   duyarsız).
 - `PATCH /api/schools/{id}` (ADMIN) `{ name?, address?, phone?, isActive? }` — Vehicle modülündeki
   gibi ayrı bir deactivate alt-endpoint'i YOK, `isActive` de bu endpoint üzerinden değiştirilir.
-- `SchoolResponse`: `{ id, name, address, phone, isActive }`.
+- `SchoolResponse`: `{ id, name, address, phone, isActive, latitude, longitude }`.
+- 2026-12-17 (V23) — **okul konumu.** `POST`/`PATCH /api/schools` `latitude`, `longitude` kabul eder (ondalık
+  derece, ikisi birlikte; −90..90 / −180..180, aksi `400`); PATCH'te `clearLocation: true` konumu siler
+  (koordinatla birlikte `400`). Yanıtta koordinatlar sayı (double) ya da `null`.
 
 ## 21. Planlı sefer düzenleme ve operasyon bildirimleri (2026-11-18)
 
@@ -561,7 +568,8 @@ ADMIN; PARENT (aktif bağlı çocuk); STUDENT (kendisi); diğerleri `403`, kapsa
 (Europe/Istanbul). → `[{ tripId, direction, businessDate, status, plannedStartTime, routeName, vehiclePlate,
 stopId, stopName, stopPlannedTime, attendanceStatus, absenceNotice, canSubmitAbsenceNotice,
 canWithdrawAbsenceNotice, latestIncident: { type, delayMinutes, note, createdAt } | null, cancellationReason,
-stopLatitude, stopLongitude, stopNote }]` (son üçü V22: velinin haritasında yalnız kendi çocuğunun durağı)
+stopLatitude, stopLongitude, stopNote, schoolName, schoolLatitude, schoolLongitude }]` (stop* üçlüsü V22:
+velinin haritasında yalnız kendi çocuğunun durağı; school* üçlüsü V23: güzergâhın okulu, yoksa `null`)
 — o gün öğrencinin aktif atamasının güzergâhındaki gidiş/dönüş seferleri (sefer yoksa boş dizi).
 `canSubmit…/canWithdraw…` sadece PARENT için `true` olabilir.
 

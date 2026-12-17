@@ -45,6 +45,8 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
   tablo sadece taşıma firmasının servis verdiği okulları adlandırmak için var, her okul kendi
   verisine izole bir "tenant" değil — tüm ADMIN/personel tüm okullardaki öğrencileri aynı şekilde
   görür, veri ayrımı YOK).
+  V23 (2026-12-17): `latitude`, `longitude` NUMERIC(9,6) NULL (ikisi birlikte, aralık CHECK'li) — okulun
+  haritadaki yeri.
 
 ## Öğrenci / Veli
 - **student**(id, user_id FK NULL UNIQUE — STUDENT rolüyle girişi varsa bağlanır; Sprint 3 (2026-11-24) itibarıyla yalnız ADMIN `PUT/DELETE /api/students/{id}/account` ile kurulur/kaldırılır, 1-1 kuralı `uq_student_user_id` kısmi tekil indeksi + satır kilitleriyle korunur (API.md §3), full_name, birth_date,
@@ -78,7 +80,8 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
 ## Güzergâh / Durak / Atama
 - **route**(id, name, direction CHECK IN ('MORNING','AFTERNOON'), target_time NULL, is_active) — V22 (2026-12-16):
   MORNING = Toplama (ev → okul), AFTERNOON = Dağıtım (okul → ev); `target_time` Toplamada okula varış, Dağıtımda
-  okuldan çıkış saati.
+  okuldan çıkış saati. V23 (2026-12-17): `school_id` NULL FK → school(id) (güzergâhın okulu; Toplama burada
+  biter, Dağıtım buradan başlar), indeksli.
 - **stop**(id, route_id FK, name, sequence_no, planned_time, kind, address_key NULL, address_text NULL) —
   UNIQUE(route_id, sequence_no). V20 (2026-12-13): `kind` CHECK IN ('HOME','MANUAL'); HOME = öğrenci adresinden
   otomatik ev durağı (`address_key` = normalize il|ilçe|mahalle|adres SHA-256, zorunlu), partial UNIQUE
