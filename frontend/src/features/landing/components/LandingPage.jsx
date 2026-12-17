@@ -93,12 +93,12 @@ export default function LandingPage() {
               <p className="hero__lede">Servise biniş ve iniş kayıtlarını veli panelinizden görün.</p>
               <div className="hero__actions">
                 <Link className="btn btn--amber btn--lg" href="/login">
-                  Veli girişi
+                  Giriş
                   <ArrowIcon />
                 </Link>
-                <a className="btn btn--ghost btn--lg" href="#nasil-calisir">
-                  Nasıl çalışır?
-                </a>
+                <Link className="btn btn--ghost btn--lg" href="/kayit-talebi">
+                  Kayıt ol
+                </Link>
               </div>
               <p className="hero__note">
                 Hesabınız servis firmanız tarafından açılır. Giriş için e-posta adresinizi ve şifrenizi kullanın.
@@ -297,7 +297,7 @@ export default function LandingPage() {
                 <summary>Hesabıma nasıl erişirim?</summary>
                 <div className="faq__body">
                   <p>
-                    Veli hesabınız servis firmanızın yöneticisi tarafından oluşturulur. “Veli girişi” sayfasında
+                    Veli hesabınız servis firmanızın yöneticisi tarafından oluşturulur. “Giriş” sayfasında
                     e-posta adresinizi ve şifrenizi yazarak giriş yapın.
                   </p>
                   <p>
@@ -422,10 +422,15 @@ export default function LandingPage() {
           <div className="wrap closing__inner">
             <h2 id="kapanis-baslik">Bugünkü servis bilgisi veli panelinizde.</h2>
             <p>E-posta adresiniz ve şifrenizle giriş yapın.</p>
-            <Link className="btn btn--amber btn--lg" href="/login">
-              Veli girişi
-              <ArrowIcon />
-            </Link>
+            <div className="closing__actions">
+              <Link className="btn btn--amber btn--lg" href="/login">
+                Giriş
+                <ArrowIcon />
+              </Link>
+              <Link className="btn btn--ghost btn--lg" href="/kayit-talebi">
+                Kayıt ol
+              </Link>
+            </div>
           </div>
         </section>
       </main>
@@ -447,7 +452,7 @@ export default function LandingPage() {
             <h2 id="hizli-baslik">Hızlı bağlantılar</h2>
             <ul className="footer__links">
               <li>
-                <Link href="/login">Veli girişi</Link>
+                <Link href="/login">Giriş</Link>
               </li>
               <li>
                 <Link href="/sifremi-unuttum">Şifremi unuttum</Link>

@@ -24,9 +24,14 @@ describe("veli landing sayfası (/)", () => {
   it("giriş, kayıt talebi ve şifremi unuttum bağlantıları uygulamanın gerçek sayfalarına gider", () => {
     render(<LandingPage />);
     expect(screen.getByRole("heading", { level: 1, name: /servis yolculuğundan haberdar olun/ })).toBeInTheDocument();
-    for (const link of screen.getAllByRole("link", { name: /Veli girişi/ })) {
-      expect(link).toHaveAttribute("href", "/login");
-    }
+    const logins = screen.getAllByRole("link", { name: /^Giriş$/ });
+    expect(logins.length).toBeGreaterThanOrEqual(3);
+    for (const link of logins) expect(link).toHaveAttribute("href", "/login");
+    // Her Giriş düğmesinin yanında Kayıt ol: üst menü, ilk ekran ve kapanış bölümü (+ dar ekran menüsü).
+    const registers = screen.getAllByRole("link", { name: "Kayıt ol" });
+    expect(registers.length).toBeGreaterThanOrEqual(3);
+    for (const link of registers) expect(link).toHaveAttribute("href", "/kayit-talebi");
+    expect(within(screen.getByRole("banner")).getByRole("link", { name: "Giriş" })).toHaveAttribute("href", "/login");
     for (const link of screen.getAllByRole("link", { name: "Kayıt talebi bırakın" })) {
       expect(link).toHaveAttribute("href", "/kayit-talebi");
     }

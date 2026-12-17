@@ -59,9 +59,18 @@ export default function LandingNav() {
             Sık sorulan sorular
           </a>
         </li>
+        {/* Dar ekranda üst çubukta yer yok: "Kayıt ol" menünün içinde gösterilir. */}
+        <li className="nav__links-register">
+          <Link href="/kayit-talebi" onClick={() => setOpen(false)}>
+            Kayıt ol
+          </Link>
+        </li>
       </ul>
+      <Link className="btn btn--outline btn--sm nav__register" href="/kayit-talebi">
+        Kayıt ol
+      </Link>
       <Link className="btn btn--navy btn--sm" href="/login">
-        Veli girişi
+        Giriş
       </Link>
     </nav>
   );

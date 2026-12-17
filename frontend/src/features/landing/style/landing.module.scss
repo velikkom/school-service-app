@@ -434,6 +434,17 @@
     :global(.footer__grid) { grid-template-columns: 1fr; gap: 28px; padding-top: 40px; }
   }
 
+
+  /* ---------- Giriş / Kayıt ol düğmeleri (2026-12-13) ---------- */
+  :global(.btn--outline) { color: var(--navy); border-color: var(--navy); background: transparent; }
+  :global(.btn--outline:hover) { background: var(--cream-2); }
+  :global(.nav__links-register) { display: none; }
+  :global(.closing__actions) { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+  @media (max-width: 720px) {
+    :global(.nav__register) { display: none; }
+    :global(.nav__links-register) { display: block; }
+    :global(.closing__actions) { flex-direction: column; align-items: center; width: 100%; }
+  }
 }
 
 @keyframes record-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }

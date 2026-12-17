@@ -64,10 +64,10 @@ test("kök route: oturumsuz veli landing sayfası, oturumlu kullanıcı rolünü
   await anon.goto("/");
   await expect(anon).toHaveURL(/\/$/);
   await expect(anon.getByRole("heading", { level: 1, name: /servis yolculuğundan haberdar olun/ })).toBeVisible();
-  // /api/auth/me 401 landing'de girişe yönlendirmez; Veli girişi bağlantısı giriş sayfasını açar.
+  // /api/auth/me 401 landing'de girişe yönlendirmez; Giriş bağlantısı giriş sayfasını açar.
   await anon.waitForTimeout(2000);
   await expect(anon).toHaveURL(/\/$/);
-  await anon.getByRole("banner").getByRole("link", { name: "Veli girişi" }).click();
+  await anon.getByRole("banner").getByRole("link", { name: "Giriş", exact: true }).click();
   await expect(anon).toHaveURL(/\/login$/);
   await anon.close();
 
