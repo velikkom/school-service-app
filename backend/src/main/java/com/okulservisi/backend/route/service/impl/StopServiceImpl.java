@@ -14,6 +14,7 @@ import com.okulservisi.backend.route.dto.request.StopMergeRequest;
 import java.math.BigDecimal;
 import com.okulservisi.backend.route.repository.StudentRouteAssignmentRepository;
 import com.okulservisi.backend.route.service.RouteService;
+import com.okulservisi.backend.route.service.StopSequencer;
 import com.okulservisi.backend.route.service.StopService;
 import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.route.dto.response.StopResponse.StopStudentResponse;
@@ -44,6 +45,7 @@ public class StopServiceImpl implements StopService {
     private final RouteService routeService;
     private final StudentRouteAssignmentRepository studentRouteAssignmentRepository;
     private final StopChangeRequestRepository stopChangeRequestRepository;
+    private final StopSequencer stopSequencer;
 
     @Override
     public List<Stop> listByRoute(Long routeId) {
@@ -121,6 +123,8 @@ public class StopServiceImpl implements StopService {
             throw new ConflictException("Bu durağa bağlı öğrenci atamaları olduğu için silinemez.");
         }
         stopRepository.delete(stop);
+        stopRepository.flush();
+        stopSequencer.compact(routeId);
     }
 
     @Override
@@ -134,15 +138,7 @@ public class StopServiceImpl implements StopService {
         }
         Map<Long, Stop> byId = new LinkedHashMap<>();
         stops.forEach(s -> byId.put(s.getId(), s));
-        // UNIQUE(route_id, sequence_no) ertelenebilir değil: önce geçici negatif numaralar, sonra 1..n.
-        for (int i = 0; i < stopIds.size(); i++) {
-            byId.get(stopIds.get(i)).setSequenceNo(-(i + 1));
-        }
-        stopRepository.saveAllAndFlush(stops);
-        for (int i = 0; i < stopIds.size(); i++) {
-            byId.get(stopIds.get(i)).setSequenceNo(i + 1);
-        }
-        stopRepository.saveAllAndFlush(stops);
+        stopSequencer.apply(stopIds.stream().map(byId::get).toList(), true);
         return stopRepository.findByRouteIdOrderBySequenceNoAsc(routeId);
     }
 
@@ -205,6 +201,7 @@ public class StopServiceImpl implements StopService {
             }
         }
         stopRepository.flush();
+        stopSequencer.compact(routeId);
         return target;
     }
 

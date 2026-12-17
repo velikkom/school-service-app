@@ -237,6 +237,10 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
   HOME durak silinir. `POST .../stops` her zaman `MANUAL` oluşturur.
 - `PUT /api/routes/{id}/stops/order` (ADMIN) `{ stopIds: [...] }` — güzergâhın TÜM durakları yeni sırayla
   1..n numaralanır (eksik/fazla/yabancı id `400`); güncel durak listesi döner.
+  2026-12-17: tüm durakların saati varsa saatler sıralanıp yeni sıraya pozisyon pozisyon dağıtılır (ilk durak en
+  erken saati alır; sıra değişince saat geriye gitmez). Durak silme ve `POST .../stops/merge` sonrası sıra
+  numaraları da boşluksuz 1..n yeniden yazılır. Arayüzdeki "Konuma göre sırala" bu ucu kullanır (ilk durak sabit,
+  en kısa yol sırası istemcide hesaplanır).
 - 2026-12-16 (V22) — **saatli servis ve durak konumu.**
   - Yön değerleri değişmedi, anlamları: `MORNING` = **Toplama** (ev → okul), `AFTERNOON` = **Dağıtım** (okul → ev);
     arayüz "sabahçı/akşamcı" demez, servisler saatle ayrılır. `Route.targetTime` (`"HH:mm"`, isteğe bağlı; create

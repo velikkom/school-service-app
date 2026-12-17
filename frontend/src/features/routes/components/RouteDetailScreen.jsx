@@ -25,6 +25,7 @@ import { runConfirmed, useEntityMutation } from "@/components/data/useEntityMuta
 import { formErrorText } from "@/components/data/formHelpers";
 import { formatTime } from "@/lib/formatting/date";
 import { toList } from "@/lib/http/page";
+import { orderByProximity, pathLength } from "@/lib/stopOrder";
 import { routesService } from "@/features/routes/service/routesService";
 import { ROUTE_INVALIDATE, routeKeys } from "@/features/routes/hooks/keys";
 import { mergeSchema, stopSchema, targetTimeLabel, toCoord } from "@/features/routes/schemas/routeSchema";
@@ -32,6 +33,9 @@ import { RouteFormDialog, hhmm } from "./RouteManagementScreen";
 
 const RouteMap = dynamic(() => import("@/components/map/RouteMap"), { ssr: false, loading: () => <ScreenState kind="loading" rows={2} /> });
 import styles from "../style/routes.module.scss";
+
+const located_ = (s) => s.latitude != null && s.longitude != null;
+const km = (m) => `${(m / 1000).toFixed(1)} km`;
 
 /**
  * /guzergahlar/[id] (ADMIN) — güzergâh bilgisi + duraklar. V20: öğrencinin evi kendi durağıdır; ev durakları
@@ -128,6 +132,25 @@ function StopsPanel({ route }) {
     }
   };
 
+  const autoOrder = () => {
+    const ordered = orderByProximity(stops);
+    if (ordered.every((s, i) => s.id === stops[i].id)) {
+      toastSuccess("Sıra zaten en kısa yola göre");
+      return;
+    }
+    runConfirmed(
+      {
+        title: "Konuma göre sırala",
+        message: `Duraklar haritadaki konumlarına göre en kısa yol sırasına dizilecek (yaklaşık ${km(pathLength(stops.filter(located_)))} → ${km(pathLength(ordered.filter(located_)))}). İlk durak başta kalır, planlanan saatler yeni sıraya göre baştan sona dağıtılır.`,
+        acceptLabel: "Sırala",
+        tone: "info",
+        success: "Duraklar konuma göre sıralandı",
+        failure: "Sıralanamadı",
+      },
+      () => reorder.mutateAsync(ordered.map((s) => s.id))
+    );
+  };
+
   const remove = (s) =>
     runConfirmed(
       {
@@ -172,12 +195,13 @@ function StopsPanel({ route }) {
       </Card>
       <ManagementList
         title="Duraklar"
-        subtitle={`${stops.length} durak · ${homeCount} öğrenci evi · sırayı oklarla değiştirin`}
+        subtitle={`${stops.length} durak · ${homeCount} öğrenci evi · sırayı oklarla ya da “Konuma göre sırala” ile değiştirin`}
         ariaLabel="Duraklar"
         query={query}
         paginated={false}
         actions={
           <div className="row">
+            <Button label="Konuma göre sırala" icon="pi pi-sort-amount-down" severity="secondary" outlined disabled={located < 3 || reorder.isPending} onClick={autoOrder} />
             <Button label="Tek durakta birleştir" icon="pi pi-sitemap" severity="secondary" outlined disabled={stops.length < 2} onClick={() => setMerging(true)} />
             <Button label="Ortak durak ekle" icon="pi pi-plus" severity="secondary" outlined onClick={() => setEditing({})} />
           </div>

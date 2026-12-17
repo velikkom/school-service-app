@@ -230,6 +230,40 @@ class ServiceRouteDesignTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void mergeAndDelete_keepSequenceContiguous_reorderKeepsTimeSlotsAscending() {
+        User admin = admin();
+        long routeId = route(admin, RouteDirection.MORNING, LocalTime.of(8, 30)).id();
+        List<StopResponse> created = new java.util.ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            created.add(stop(admin, routeId, i, LocalTime.of(7, 0).plusMinutes(5L * (i - 1))));
+        }
+
+        ResponseEntity<StopResponse> merged = restTemplate().exchange("/api/routes/" + routeId + "/stops/merge",
+                HttpMethod.POST, new HttpEntity<>(new StopMergeRequest(List.of(created.get(1).id(), created.get(2).id()),
+                        "Ortak", null, null, null), auth(admin)), StopResponse.class);
+        assertThat(merged.getStatusCode()).isEqualTo(HttpStatus.OK);
+        List<StopResponse> afterMerge = stops(admin, routeId);
+        assertThat(afterMerge).extracting(StopResponse::sequenceNo).containsExactly(1, 2, 3, 4);
+        assertThat(afterMerge).extracting(StopResponse::id).containsExactly(created.get(0).id(), created.get(1).id(),
+                created.get(3).id(), created.get(4).id());
+
+        List<Long> reversed = new java.util.ArrayList<>(afterMerge.stream().map(StopResponse::id).toList());
+        java.util.Collections.reverse(reversed);
+        ResponseEntity<StopResponse[]> reordered = restTemplate().exchange("/api/routes/" + routeId + "/stops/order",
+                HttpMethod.PUT, new HttpEntity<>(java.util.Map.of("stopIds", reversed), auth(admin)), StopResponse[].class);
+        assertThat(reordered.getStatusCode()).isEqualTo(HttpStatus.OK);
+        List<StopResponse> afterOrder = stops(admin, routeId);
+        assertThat(afterOrder).extracting(StopResponse::id).containsExactlyElementsOf(reversed);
+        assertThat(afterOrder).extracting(StopResponse::plannedTime).containsExactly(LocalTime.of(7, 0),
+                LocalTime.of(7, 5), LocalTime.of(7, 15), LocalTime.of(7, 20));
+
+        ResponseEntity<Void> deleted = restTemplate().exchange("/api/routes/" + routeId + "/stops/" + reversed.get(1),
+                HttpMethod.DELETE, new HttpEntity<>(auth(admin)), Void.class);
+        assertThat(deleted.getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(stops(admin, routeId)).extracting(StopResponse::sequenceNo).containsExactly(1, 2, 3);
+    }
+
+    @Test
     void trips_sameVehicleSameDirection_allowedWhenTimesDoNotOverlap_rejectedWhenTheyDo() {
         User admin = admin();
         LocalDate date = LocalDate.of(2027, 2, 3);

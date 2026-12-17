@@ -46,6 +46,7 @@ public class HomeStopService {
     private final StopRepository stopRepository;
     private final StudentRouteAssignmentRepository assignmentRepository;
     private final StopChangeRequestRepository stopChangeRequestRepository;
+    private final StopSequencer stopSequencer;
 
     /** Öğrencinin adresine ait ev durağını bu güzergâhta bulur, yoksa sona ekler. Adres yoksa 400. */
     @Transactional
@@ -107,8 +108,10 @@ public class HomeStopService {
                 || stopChangeRequestRepository.existsByRequestedStopId(stop.getId())) {
             return;
         }
+        Long routeId = stop.getRoute().getId();
         stopRepository.delete(stop);
         stopRepository.flush();
+        stopSequencer.compact(routeId);
     }
 
     public static boolean hasAddress(Student student) {
