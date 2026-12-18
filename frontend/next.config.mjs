@@ -40,6 +40,15 @@ const nextConfig = {
   // Sprint 3: izole E2E sunucusu (scripts/e2e.ps1) gunluk `next dev` ile ayni anda calisabilsin diye ayri
   // derleme klasoru kullanir. Ortam degiskeni yoksa Next.js varsayilani (.next) gecerlidir.
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
+  // Sprint 5: telefondan yerel ağ IP'si ile `next dev` açılabilsin (scripts/dev-https.ps1). Virgülle ayrılmış
+  // ana makine adları; değişken yoksa Next.js varsayılanı geçerlidir.
+  ...(process.env.DEV_ALLOWED_ORIGINS
+    ? {
+        allowedDevOrigins: process.env.DEV_ALLOWED_ORIGINS.split(",")
+          .map((h) => h.trim())
+          .filter(Boolean),
+      }
+    : {}),
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

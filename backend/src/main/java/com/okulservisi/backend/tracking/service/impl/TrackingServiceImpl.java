@@ -1,9 +1,12 @@
 package com.okulservisi.backend.tracking.service.impl;
 
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
+import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
+import com.okulservisi.backend.tracking.dto.request.LocationBatchRequest;
 import com.okulservisi.backend.tracking.dto.request.LocationCreateRequest;
+import com.okulservisi.backend.tracking.dto.response.LocationBatchResponse;
 import com.okulservisi.backend.tracking.dto.response.LocationResponse;
 import com.okulservisi.backend.tracking.entity.VehicleLocation;
 import com.okulservisi.backend.tracking.policy.TrackingAccessGuard;
@@ -17,6 +20,14 @@ import com.okulservisi.backend.user.entity.Role;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +40,14 @@ public class TrackingServiceImpl implements TrackingService {
     /** docs/API.md "16. Konum takibi": {@code isOffline} örneği ">90s güncel değilse". */
     private static final long OFFLINE_THRESHOLD_SECONDS = 90;
 
+    /** Sprint 5: {@code recordedAt} sunucu saatinden en fazla bu kadar ileride olabilir (saat kayması payı). */
+    private static final Duration MAX_FUTURE_SKEW = Duration.ofMinutes(2);
+
+    /** Sprint 5 (yalnız toplu uç): sefer başlangıcından bu kadar eski noktalar atlanır. */
+    private static final Duration MAX_BEFORE_TRIP_START = Duration.ofMinutes(10);
+
+    private static final String FUTURE_RECORDED_AT_MESSAGE = "recordedAt gelecekte olamaz.";
+
     private final TripRepository tripRepository;
     private final VehicleLocationRepository vehicleLocationRepository;
     private final TripAccessGuard tripAccessGuard;
@@ -38,18 +57,91 @@ public class TrackingServiceImpl implements TrackingService {
     @Override
     @Transactional
     public VehicleLocation recordLocation(Long tripId, LocationCreateRequest request, AuthenticatedUser principal) {
+        Trip trip = assertDriverTripInProgress(tripId, principal);
+        Instant recordedAt = normalize(request.recordedAt());
+        if (isTooFarInFuture(recordedAt, clock.instant())) {
+            throw new BadRequestException(FUTURE_RECORDED_AT_MESSAGE);
+        }
+
+        // Idempotent: aynı sefer + aynı recordedAt tekrarında yeni satır yazılmaz, mevcut kayıt döner.
+        return vehicleLocationRepository.findFirstByTripIdAndRecordedAt(trip.getId(), recordedAt)
+                .orElseGet(() -> vehicleLocationRepository.save(
+                        newLocation(trip, request.lat(), request.lng(), recordedAt)));
+    }
+
+    @Override
+    @Transactional
+    public LocationBatchResponse recordLocations(Long tripId, LocationBatchRequest request,
+            AuthenticatedUser principal) {
+        Trip trip = assertDriverTripInProgress(tripId, principal);
+        List<LocationCreateRequest> points = request.points();
+
+        // Önce tümü doğrulanır: tek bir gelecekteki nokta tüm isteği reddeder (hiçbiri yazılmaz).
+        Instant now = clock.instant();
+        for (LocationCreateRequest point : points) {
+            if (isTooFarInFuture(normalize(point.recordedAt()), now)) {
+                throw new BadRequestException(FUTURE_RECORDED_AT_MESSAGE);
+            }
+        }
+
+        Instant minAllowed = trip.getStartedAt() == null ? null : trip.getStartedAt().minus(MAX_BEFORE_TRIP_START);
+
+        // Sefer başlangıcından çok eski olanları ele, batch içi yinelenen recordedAt'leri tekilleştir (ilk kazanır).
+        Map<Instant, LocationCreateRequest> candidates = new LinkedHashMap<>();
+        for (LocationCreateRequest point : points) {
+            Instant recordedAt = normalize(point.recordedAt());
+            if (minAllowed != null && recordedAt.isBefore(minAllowed)) {
+                continue;
+            }
+            candidates.putIfAbsent(recordedAt, point);
+        }
+
+        // Bu sefer için zaten kayıtlı recordedAt'ler atlanır (istemci yeniden denemesi güvenli).
+        Set<Instant> existing = candidates.isEmpty()
+                ? Set.of()
+                : new HashSet<>(vehicleLocationRepository.findRecordedAtByTripIdAndRecordedAtIn(
+                        trip.getId(), candidates.keySet()));
+
+        List<VehicleLocation> toSave = new ArrayList<>();
+        candidates.forEach((recordedAt, point) -> {
+            if (!existing.contains(recordedAt)) {
+                toSave.add(newLocation(trip, point.lat(), point.lng(), recordedAt));
+            }
+        });
+        vehicleLocationRepository.saveAll(toSave);
+
+        int accepted = toSave.size();
+        return new LocationBatchResponse(accepted, points.size() - accepted);
+    }
+
+    private Trip assertDriverTripInProgress(Long tripId, AuthenticatedUser principal) {
         Trip trip = trackingAccessGuard.assertDriverAssignedTrip(tripId, principal);
         if (trip.getStatus() != TripStatus.IN_PROGRESS) {
             throw new ConflictException(
                     "Sefer IN_PROGRESS durumda değilken konum gönderilemez (mevcut durum: " + trip.getStatus() + ").");
         }
+        return trip;
+    }
 
+    private static boolean isTooFarInFuture(Instant recordedAt, Instant now) {
+        return recordedAt.isAfter(now.plus(MAX_FUTURE_SKEW));
+    }
+
+    /**
+     * PostgreSQL {@code timestamptz} mikro saniye hassasiyetindedir; karşılaştırma/idempotency tutarlı olsun diye
+     * {@code recordedAt} yazmadan ve aramadan önce mikro saniyeye kesilir.
+     */
+    private static Instant normalize(Instant recordedAt) {
+        return recordedAt.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    private static VehicleLocation newLocation(Trip trip, Double lat, Double lng, Instant recordedAt) {
         VehicleLocation location = new VehicleLocation();
         location.setTrip(trip);
-        location.setLat(BigDecimal.valueOf(request.lat()));
-        location.setLng(BigDecimal.valueOf(request.lng()));
-        location.setRecordedAt(request.recordedAt());
-        return vehicleLocationRepository.save(location);
+        location.setLat(BigDecimal.valueOf(lat));
+        location.setLng(BigDecimal.valueOf(lng));
+        location.setRecordedAt(recordedAt);
+        return location;
     }
 
     @Override

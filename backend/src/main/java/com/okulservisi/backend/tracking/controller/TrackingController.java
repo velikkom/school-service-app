@@ -5,7 +5,9 @@ import com.okulservisi.backend.security.annotation.AnyRole;
 import com.okulservisi.backend.security.annotation.DriverOnly;
 import com.okulservisi.backend.tracking.api.TrackingApiPaths;
 import com.okulservisi.backend.tracking.dto.response.LocationAckResponse;
+import com.okulservisi.backend.tracking.dto.request.LocationBatchRequest;
 import com.okulservisi.backend.tracking.dto.request.LocationCreateRequest;
+import com.okulservisi.backend.tracking.dto.response.LocationBatchResponse;
 import com.okulservisi.backend.tracking.dto.response.LocationResponse;
 import com.okulservisi.backend.tracking.entity.VehicleLocation;
 import com.okulservisi.backend.tracking.service.TrackingService;
@@ -41,6 +43,15 @@ public class TrackingController {
         LocationAckResponse response = new LocationAckResponse(
                 saved.getId(), saved.getLat().doubleValue(), saved.getLng().doubleValue(), saved.getRecordedAt());
         return ResponseEntity.ok(response);
+    }
+
+    /** Sprint 5: telefonun bağlantı kopukken biriktirdiği noktalar (1–100) tek işlemde. */
+    @PostMapping(TrackingApiPaths.LOCATIONS_BATCH)
+    @DriverOnly
+    public ResponseEntity<LocationBatchResponse> recordLocations(@PathVariable Long tripId,
+            @Valid @RequestBody LocationBatchRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(trackingService.recordLocations(tripId, request, principal));
     }
 
     @GetMapping(TrackingApiPaths.LATEST)

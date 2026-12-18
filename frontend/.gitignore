@@ -48,3 +48,6 @@ next-env.d.ts
 /test-results
 /e2e/.seed.json
 /e2e/.seed-cancellation.json
+
+# Sprint 5: scripts/dev-https.ps1 yerel ag sertifikalari
+/certificates/

@@ -137,3 +137,12 @@ export function useSendLocation(tripId) {
     onSuccess: () => qc.invalidateQueries({ queryKey: externalKeys.latestLocation(tripId) }),
   });
 }
+
+/** DRIVER çevrimdışı kuyruğunun toplu gönderimi (API §16, 2026-12-18). points: 1–100 nokta. Hata çağırana bırakılır. */
+export function useSendLocationBatch(tripId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (points) => trackingService.sendBatch(tripId, points),
+    onSuccess: () => qc.invalidateQueries({ queryKey: externalKeys.latestLocation(tripId) }),
+  });
+}
