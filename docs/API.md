@@ -373,6 +373,17 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
 - `GET /api/tracking/trips/{tripId}/latest` — rol bazlı kapsam (ADMIN tümü; DRIVER/HOSTESS kendi;
   PARENT/STUDENT ilişkili aktif sefer) → `{ lat, lng, recordedAt, staleSeconds, isOffline }`
   (`isOffline = staleSeconds > 90`)
+- **2026-12-18 (Sprint 5, şoför telefonundan sürekli konum):**
+  - `POST /api/tracking/trips/{tripId}/locations/batch` `{ points: [{ lat, lng, recordedAt }] }` — sadece o
+    sefere atanmış DRIVER, sefer `IN_PROGRESS` (aksi `409`). Telefonun bağlantı koptuğunda biriktirdiği
+    noktaları tek seferde gönderir. `points` 1–100 öğe (boş/fazla `400`); her öğe tekil uçla aynı kurallarla
+    doğrulanır; hepsi tek işlemde kaydedilir (biri geçersizse hiçbiri yazılmaz). Sıra önemsizdir; `latest`
+    zaten `recordedAt`'e göre en yeniyi döner. Aynı `recordedAt` ile tekrar gelen nokta (aynı sefer)
+    yinelenmez, sessizce atlanır (istemci yeniden denemesi güvenli). → `{ accepted, skipped }`.
+  - Tekil ve toplu uçta `recordedAt` sunucu saatinden **2 dakikadan fazla ileride** olamaz → `400`
+    ("recordedAt gelecekte olamaz."). Toplu uçta sefer başlangıcından (`startedAt`) 10 dakikadan
+    eski noktalar atlanır (`skipped`'e sayılır); tekil uçta bu kural yoktur.
+  - Tekil uç da aynı `recordedAt` tekrarında yeni satır yazmaz, mevcut kaydı döner (idempotent).
 
 ## 17. Kurum ayarları (`/api/settings`) — ADMIN only
 - `GET/PATCH /api/settings` → `{ id, name, address, phone, reportHeaderNote, defaultMonthlyFee }` (tek
