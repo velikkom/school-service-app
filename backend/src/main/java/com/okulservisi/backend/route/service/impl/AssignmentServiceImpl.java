@@ -31,6 +31,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
 import com.okulservisi.backend.notification.service.OperationalNotificationService;
 import com.okulservisi.backend.trip.policy.TripAudienceResolver;
 import com.okulservisi.backend.trip.service.TripLabels;
@@ -158,12 +160,12 @@ public class AssignmentServiceImpl implements AssignmentService {
         // (aynı transaction; aynı değişiklik tekrar işlenirse event_key sayesinde çoğalmaz).
         if (!previousStopId.equals(saved.getStop().getId())) {
             notificationService.notify(audienceResolver.familyUsersOfStudent(saved.getStudent()),
-                    "Servis durağı değişti",
+                    NotificationCategory.OPERATIONS, "Servis durağı değişti",
                     saved.getStudent().getFullName() + " için " + TripLabels.direction(saved.getDirection())
                             + " durağı " + previousStopName + " yerine " + saved.getStop().getName()
                             + " (planlanan saat " + TripLabels.time(saved.getStop().getPlannedTime()) + ") olarak güncellendi.",
                     "assignment:" + saved.getId() + ":stop:" + previousStopId + "-" + saved.getStop().getId()
-                            + ":" + saved.getValidFrom());
+                            + ":" + saved.getValidFrom(), NotificationLinks.MY_SERVICE);
         }
         return saved;
     }

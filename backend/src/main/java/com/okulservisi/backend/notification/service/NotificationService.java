@@ -16,6 +16,12 @@ public interface NotificationService {
 
     Notification markRead(Long id, AuthenticatedUser principal);
 
+    /** §28 {@code GET /api/notifications/unread-count}: kendi okunmamış IN_APP bildirim sayısı. */
+    long unreadCount(AuthenticatedUser principal);
+
+    /** §28 {@code POST /api/notifications/read-all}: kendi okunmamışlarını okundu yapar; güncellenen satır sayısı. */
+    int markAllRead(AuthenticatedUser principal);
+
     /**
      * {@code POST /api/notifications/broadcast} (SADECE ADMIN).
      *

@@ -15,6 +15,8 @@ import com.okulservisi.backend.contract.entity.ContractStatus;
 import com.okulservisi.backend.contract.repository.ContractRepository;
 import com.okulservisi.backend.contract.repository.ContractSpecifications;
 import com.okulservisi.backend.contract.service.ContractService;
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
 import com.okulservisi.backend.notification.service.OperationalNotificationService;
 import com.okulservisi.backend.parent.entity.ParentStudentLink;
 import com.okulservisi.backend.trip.policy.TripAudienceResolver;
@@ -168,9 +170,9 @@ public class ContractServiceImpl implements ContractService {
         Contract saved = audited("CONTRACT_APPROVED", contractRepository.save(contract));
         // 2026-11-18 (docs/API.md §27): başvuru sonucu veliye bildirilir (aynı transaction).
         notificationService.notify(audienceResolver.parentUsersOfStudent(contract.getStudent().getId()),
-                "Öğrenci kayıt başvurunuz onaylandı",
+                NotificationCategory.REQUESTS, "Öğrenci kayıt başvurunuz onaylandı",
                 contract.getStudent().getFullName() + " için servis kayıt başvurunuz onaylandı.",
-                "contract:" + saved.getId() + ":approved");
+                "contract:" + saved.getId() + ":approved", NotificationLinks.MY_REQUESTS);
         return saved;
     }
 
@@ -190,10 +192,10 @@ public class ContractServiceImpl implements ContractService {
         Student student = contract.getStudent();
         // Bildirim, veli bağları kapatılmadan ÖNCE alıcıları çözer (aynı transaction'da yazılır).
         notificationService.notify(audienceResolver.parentUsersOfStudent(student.getId()),
-                "Öğrenci kayıt başvurunuz reddedildi",
+                NotificationCategory.REQUESTS, "Öğrenci kayıt başvurunuz reddedildi",
                 student.getFullName() + " için servis kayıt başvurunuz reddedildi."
                         + (reason == null ? "" : " Gerekçe: " + reason),
-                "contract:" + saved.getId() + ":rejected");
+                "contract:" + saved.getId() + ":rejected", NotificationLinks.MY_REQUESTS);
         student.setActive(false);
         studentRepository.save(student);
 

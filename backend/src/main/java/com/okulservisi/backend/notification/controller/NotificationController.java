@@ -13,6 +13,7 @@ import com.okulservisi.backend.notification.service.NotificationService;
 import com.okulservisi.backend.security.annotation.AdminOnly;
 import com.okulservisi.backend.security.annotation.AnyRole;
 import jakarta.validation.Valid;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -55,6 +56,20 @@ public class NotificationController {
     public ResponseEntity<NotificationResponse> markRead(@PathVariable Long id,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return ResponseEntity.ok(notificationMapper.toResponse(notificationService.markRead(id, principal)));
+    }
+
+    /** §28 — zil sayacı. */
+    @GetMapping(NotificationApiPaths.UNREAD_COUNT)
+    @AnyRole
+    public Map<String, Long> unreadCount(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return Map.of("count", notificationService.unreadCount(principal));
+    }
+
+    /** §28 — "Tümünü okundu say" ({@code { updated }}; idempotent). */
+    @PostMapping(NotificationApiPaths.READ_ALL)
+    @AnyRole
+    public Map<String, Integer> markAllRead(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return Map.of("updated", notificationService.markAllRead(principal));
     }
 
     @PostMapping(NotificationApiPaths.BROADCAST)

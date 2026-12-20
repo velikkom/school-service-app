@@ -29,11 +29,29 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
      * @return eklenen satır sayısı (0 = zaten vardı).
      */
     @Modifying
-    @Query(value = "INSERT INTO notification (recipient_user_id, channel, title, body, is_read, event_key) "
-            + "VALUES (:recipientId, 'IN_APP', :title, :body, FALSE, :eventKey) ON CONFLICT DO NOTHING",
+    @Query(value = "INSERT INTO notification (recipient_user_id, channel, title, body, is_read, event_key, category, link) "
+            + "VALUES (:recipientId, 'IN_APP', :title, :body, FALSE, :eventKey, :category, :link) ON CONFLICT DO NOTHING",
             nativeQuery = true)
     int insertInAppIfAbsent(@Param("recipientId") Long recipientId, @Param("title") String title,
-            @Param("body") String body, @Param("eventKey") String eventKey);
+            @Param("body") String body, @Param("eventKey") String eventKey, @Param("category") String category,
+            @Param("link") String link);
+
+    /** Eski imza (V25 öncesi): kategori {@code OTHER}, bağlantı yok. */
+    default int insertInAppIfAbsent(Long recipientId, String title, String body, String eventKey) {
+        return insertInAppIfAbsent(recipientId, title, body, eventKey, "OTHER", null);
+    }
+
+    /** §28 {@code GET /api/notifications/unread-count}: yalnız uygulama içi (IN_APP) okunmamışlar. */
+    @Query("select count(n) from Notification n where n.recipient.id = :recipientId "
+            + "and n.channel = com.okulservisi.backend.notification.entity.NotificationChannel.IN_APP and n.read = false")
+    long countUnreadInApp(@Param("recipientId") Long recipientId);
+
+    /** §28 {@code POST /api/notifications/read-all}: yalnız kendi okunmamışları; idempotent. */
+    @Modifying
+    @Query("update Notification n set n.read = true where n.recipient.id = :recipientId and n.read = false")
+    int markAllRead(@Param("recipientId") Long recipientId);
+
+    boolean existsByRecipientIdAndEventKey(Long recipientId, String eventKey);
 
     long countByRecipientIdAndEventKey(Long recipientId, String eventKey);
 }

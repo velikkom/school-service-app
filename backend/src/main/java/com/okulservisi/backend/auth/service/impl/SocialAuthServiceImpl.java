@@ -1,5 +1,9 @@
 package com.okulservisi.backend.auth.service.impl;
 
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
+import com.okulservisi.backend.notification.service.OperationalNotificationService;
+import com.okulservisi.backend.trip.policy.TripAudienceResolver;
 import com.okulservisi.backend.auth.entity.OAuthIdentity;
 import com.okulservisi.backend.auth.repository.OAuthIdentityRepository;
 import com.okulservisi.backend.auth.entity.RegistrationRequest;
@@ -55,6 +59,8 @@ public class SocialAuthServiceImpl implements SocialAuthService {
     private final AuthService authService;
     private final PasswordEncoder passwordEncoder;
     private final SocialLinkTicketRepository socialLinkTicketRepository;
+    private final TripAudienceResolver audienceResolver;
+    private final OperationalNotificationService notificationService;
 
     static final long LINK_TICKET_TTL_MINUTES = 10;
     private static final String INVALID_LINK_TICKET =
@@ -199,6 +205,11 @@ public class SocialAuthServiceImpl implements SocialAuthService {
             registrationRequest.setStatus(RegistrationRequestStatus.EMAIL_VERIFIED);
             registrationRequest.setEmailVerifiedAt(Instant.now());
             RegistrationRequest saved = registrationRequestRepository.save(registrationRequest);
+            // §28: sağlayıcı e-postayı doğruladı → talep hemen ADMIN kuyruğunda.
+            notificationService.notify(audienceResolver.adminUsers(), NotificationCategory.REQUESTS,
+                    "Yeni hesap kayıt talebi",
+                    saved.getFirstName() + " " + saved.getLastName() + " hesap açılması için kayıt talebi gönderdi.",
+                    "registration-request:" + saved.getId() + ":created", NotificationLinks.REGISTRATION_QUEUE);
             return saved;
         }
 

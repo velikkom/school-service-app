@@ -8,7 +8,10 @@ import com.okulservisi.backend.driver.entity.Driver;
 import com.okulservisi.backend.driver.repository.DriverRepository;
 import com.okulservisi.backend.hostess.entity.Hostess;
 import com.okulservisi.backend.hostess.repository.HostessRepository;
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
 import com.okulservisi.backend.notification.service.OperationalNotificationService;
+import com.okulservisi.backend.student.entity.Student;
 import com.okulservisi.backend.route.entity.Route;
 import com.okulservisi.backend.route.entity.RouteDirection;
 import com.okulservisi.backend.route.repository.RouteRepository;
@@ -163,7 +166,16 @@ public class TripServiceImpl implements TripService {
         trip.setDirection(request.direction());
         trip.setPlannedStartTime(request.plannedStartTime());
         trip.setStatus(TripStatus.PLANNED);
-        return initializeView(tripRepository.save(trip));
+        Trip saved = initializeView(tripRepository.save(trip));
+
+        // §28: atanan şoför/hostese "yeni sefer planlandı" (anahtar kişi başına).
+        String body = TripLabels.describe(saved) + " size atandı; planlanan kalkış "
+                + TripLabels.time(saved.getPlannedStartTime()) + ".";
+        for (User staff : audienceResolver.staffUsers(saved)) {
+            notificationService.notify(List.of(staff), NotificationCategory.OPERATIONS, "Yeni sefer planlandı", body,
+                    "trip:" + saved.getId() + ":created:" + staff.getId(), NotificationLinks.trip(saved.getId()));
+        }
+        return saved;
     }
 
     /**
@@ -225,40 +237,43 @@ public class TripServiceImpl implements TripService {
         String label = TripLabels.describe(saved);
 
         if (!Objects.equals(previousTime, saved.getPlannedStartTime())) {
-            notificationService.notify(audienceResolver.familyUsers(saved), "Servis saati değişti",
+            notificationService.notify(audienceResolver.familyUsers(saved), NotificationCategory.OPERATIONS,
+                    "Servis saati değişti",
                     label + " için planlanan kalkış saati " + TripLabels.time(previousTime) + " yerine "
                             + TripLabels.time(saved.getPlannedStartTime()) + " olarak güncellendi.",
-                    eventPrefix + ":planned-time");
+                    eventPrefix + ":planned-time", NotificationLinks.MY_SERVICE);
         }
 
         User currentDriverUser = saved.getDriver().getUser();
         User currentHostessUser = saved.getHostess() == null ? null : saved.getHostess().getUser();
-        notifyStaffChange(previousDriverUser, currentDriverUser, "şoför", label, eventPrefix);
-        notifyStaffChange(previousHostessUser, currentHostessUser, "hostes", label, eventPrefix);
+        notifyStaffChange(previousDriverUser, currentDriverUser, "şoför", label, eventPrefix, saved.getId());
+        notifyStaffChange(previousHostessUser, currentHostessUser, "hostes", label, eventPrefix, saved.getId());
 
         if (!previousVehicleId.equals(saved.getVehicle().getId())) {
-            notificationService.notify(audienceResolver.staffUsers(saved), "Sefer aracı değişti",
+            notificationService.notify(audienceResolver.staffUsers(saved), NotificationCategory.OPERATIONS,
+                    "Sefer aracı değişti",
                     label + " için araç " + saved.getVehicle().getPlate() + " olarak güncellendi.",
-                    eventPrefix + ":vehicle");
+                    eventPrefix + ":vehicle", NotificationLinks.trip(saved.getId()));
         }
         return saved;
     }
 
-    private void notifyStaffChange(User previous, User current, String roleLabel, String label, String eventPrefix) {
+    private void notifyStaffChange(User previous, User current, String roleLabel, String label, String eventPrefix,
+            Long tripId) {
         Long previousId = previous == null ? null : previous.getId();
         Long currentId = current == null ? null : current.getId();
         if (Objects.equals(previousId, currentId)) {
             return;
         }
         if (previous != null) {
-            notificationService.notify(List.of(previous), "Sefer atamanız kaldırıldı",
+            notificationService.notify(List.of(previous), NotificationCategory.OPERATIONS, "Sefer atamanız kaldırıldı",
                     label + " için " + roleLabel + " atamanız kaldırıldı.",
-                    eventPrefix + ":unassigned:" + previous.getId());
+                    eventPrefix + ":unassigned:" + previous.getId(), NotificationLinks.TRIPS);
         }
         if (current != null) {
-            notificationService.notify(List.of(current), "Yeni sefer ataması",
+            notificationService.notify(List.of(current), NotificationCategory.OPERATIONS, "Yeni sefer ataması",
                     label + " için " + roleLabel + " olarak atandınız.",
-                    eventPrefix + ":assigned:" + current.getId());
+                    eventPrefix + ":assigned:" + current.getId(), NotificationLinks.trip(tripId));
         }
     }
 
@@ -273,7 +288,20 @@ public class TripServiceImpl implements TripService {
         }
         trip.setStatus(TripStatus.IN_PROGRESS);
         trip.setStartedAt(Instant.now());
-        return initializeView(tripRepository.save(trip));
+        Trip saved = initializeView(tripRepository.save(trip));
+
+        // §28: yolcu listesindeki her öğrenci + aktif velilerine "servis yola çıktı" (aynı transaction).
+        String route = saved.getRoute().getName();
+        boolean morning = saved.getDirection() == RouteDirection.MORNING;
+        String key = "trip:" + saved.getId() + ":started";
+        for (Student student : audienceResolver.rosterStudents(saved)) {
+            String body = morning
+                    ? student.getFullName() + " için servis (" + route + ") yola çıktı."
+                    : student.getFullName() + " için okul dönüşü servisi (" + route + ") yola çıktı.";
+            notificationService.notify(audienceResolver.familyUsersOfStudent(student), NotificationCategory.TRIP_STATUS,
+                    "Servis yola çıktı", body, key, NotificationLinks.MY_SERVICE);
+        }
+        return saved;
     }
 
     @Override
@@ -319,7 +347,8 @@ public class TripServiceImpl implements TripService {
         String body = label + " iptal edildi." + (cleanReason == null ? "" : " Gerekçe: " + cleanReason);
         List<User> recipients = new ArrayList<>(audienceResolver.familyUsers(saved));
         recipients.addAll(audienceResolver.staffUsers(saved));
-        notificationService.notify(recipients, "Sefer iptal edildi", body, "trip:" + saved.getId() + ":cancelled");
+        notificationService.notify(recipients, NotificationCategory.OPERATIONS, "Sefer iptal edildi", body,
+                "trip:" + saved.getId() + ":cancelled", NotificationLinks.tripFor(saved.getId()));
         return saved;
     }
 

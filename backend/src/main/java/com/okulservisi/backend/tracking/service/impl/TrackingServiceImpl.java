@@ -12,6 +12,7 @@ import com.okulservisi.backend.tracking.entity.VehicleLocation;
 import com.okulservisi.backend.tracking.policy.TrackingAccessGuard;
 import com.okulservisi.backend.tracking.repository.VehicleLocationRepository;
 import com.okulservisi.backend.tracking.service.TrackingService;
+import com.okulservisi.backend.tracking.service.TripApproachNotifier;
 import com.okulservisi.backend.trip.entity.Trip;
 import com.okulservisi.backend.trip.entity.TripStatus;
 import com.okulservisi.backend.trip.policy.TripAccessGuard;
@@ -29,10 +30,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** docs/API.md "16. Konum takibi" (bkz. docs/RBAC_MATRIX.md). */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TrackingServiceImpl implements TrackingService {
@@ -46,6 +49,9 @@ public class TrackingServiceImpl implements TrackingService {
     /** Sprint 5 (yalnız toplu uç): sefer başlangıcından bu kadar eski noktalar atlanır. */
     private static final Duration MAX_BEFORE_TRIP_START = Duration.ofMinutes(10);
 
+    /** §28: toplu uçta yaklaşma kontrolü için en yeni noktanın en fazla yaşı. */
+    private static final Duration APPROACH_MAX_POINT_AGE = Duration.ofMinutes(2);
+
     private static final String FUTURE_RECORDED_AT_MESSAGE = "recordedAt gelecekte olamaz.";
 
     private final TripRepository tripRepository;
@@ -53,6 +59,7 @@ public class TrackingServiceImpl implements TrackingService {
     private final TripAccessGuard tripAccessGuard;
     private final TrackingAccessGuard trackingAccessGuard;
     private final Clock clock;
+    private final TripApproachNotifier approachNotifier;
 
     @Override
     @Transactional
@@ -64,9 +71,23 @@ public class TrackingServiceImpl implements TrackingService {
         }
 
         // Idempotent: aynı sefer + aynı recordedAt tekrarında yeni satır yazılmaz, mevcut kayıt döner.
-        return vehicleLocationRepository.findFirstByTripIdAndRecordedAt(trip.getId(), recordedAt)
+        VehicleLocation location = vehicleLocationRepository.findFirstByTripIdAndRecordedAt(trip.getId(), recordedAt)
                 .orElseGet(() -> vehicleLocationRepository.save(
                         newLocation(trip, request.lat(), request.lng(), recordedAt)));
+        checkApproachSafely(trip.getId(), request.lat(), request.lng());
+        return location;
+    }
+
+    /** §28: yaklaşma bildirimi konum yazımını ASLA bozmaz (ayrı transaction + yakala/logla). */
+    private void checkApproachSafely(Long tripId, Double lat, Double lng) {
+        if (lat == null || lng == null) {
+            return;
+        }
+        try {
+            approachNotifier.checkApproach(tripId, lat, lng);
+        } catch (RuntimeException ex) {
+            log.warn("Yaklaşma bildirimi kontrolü başarısız (tripId={}): {}", tripId, ex.toString());
+        }
     }
 
     @Override
@@ -109,6 +130,12 @@ public class TrackingServiceImpl implements TrackingService {
             }
         });
         vehicleLocationRepository.saveAll(toSave);
+
+        // §28: toplu uçta yalnız en yeni nokta ve 2 dakikadan yeni ise yaklaşma değerlendirilir.
+        candidates.entrySet().stream()
+                .max(Map.Entry.comparingByKey())
+                .filter(latest -> !latest.getKey().isBefore(now.minus(APPROACH_MAX_POINT_AGE)))
+                .ifPresent(latest -> checkApproachSafely(trip.getId(), latest.getValue().lat(), latest.getValue().lng()));
 
         int accepted = toSave.size();
         return new LocationBatchResponse(accepted, points.size() - accepted);

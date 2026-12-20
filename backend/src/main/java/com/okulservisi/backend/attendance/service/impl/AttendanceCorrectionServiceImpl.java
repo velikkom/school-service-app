@@ -18,6 +18,8 @@ import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
 import com.okulservisi.backend.common.service.AuditLogService;
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
 import com.okulservisi.backend.notification.service.OperationalNotificationService;
 import com.okulservisi.backend.route.repository.StudentRouteAssignmentRepository;
 import com.okulservisi.backend.student.entity.Student;
@@ -146,10 +148,10 @@ public class AttendanceCorrectionServiceImpl implements AttendanceCorrectionServ
         AttendanceCorrectionRequest saved = requestRepository.saveAndFlush(entity);
         entityManager.refresh(saved);
 
-        notificationService.notify(audienceResolver.adminUsers(), "Yeni yoklama düzeltme talebi",
+        notificationService.notify(audienceResolver.adminUsers(), NotificationCategory.REQUESTS, "Yeni yoklama düzeltme talebi",
                 student.getFullName() + " — " + TripLabels.describe(trip) + ": " + saved.getReason()
                         + " (" + requester.getFullName() + ")",
-                "attendance-correction:" + saved.getId() + ":created");
+                "attendance-correction:" + saved.getId() + ":created", NotificationLinks.ATTENDANCE_CORRECTIONS);
         return toResponse(saved);
     }
 
@@ -307,8 +309,8 @@ public class AttendanceCorrectionServiceImpl implements AttendanceCorrectionServ
     private void notifyRequester(AttendanceCorrectionRequest request, String title, String suffix) {
         String body = request.getStudent().getFullName() + " — " + TripLabels.describe(request.getTrip())
                 + " için talebiniz sonuçlandı: " + suffix;
-        notificationService.notify(List.of(request.getRequestedBy()), title, body,
-                "attendance-correction:" + request.getId() + ":decided");
+        notificationService.notify(List.of(request.getRequestedBy()), NotificationCategory.REQUESTS, title, body,
+                "attendance-correction:" + request.getId() + ":decided", NotificationLinks.ATTENDANCE_CORRECTIONS);
     }
 
     private Map<String, Object> eventDetail(AttendanceEvent event) {

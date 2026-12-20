@@ -628,8 +628,8 @@ velinin haritasında yalnız kendi çocuğunun durağı; school* üçlüsü V23:
   `REMINDER`, `OTHER` (eski kayıtlar `OTHER`). `link` uygulama içi yol (`/seferler/28`, `/servisim` gibi) veya
   `null`. Mevcut §21 olayları da uygun kategori/link ile yazılır (iptal/saat/araç/personel → `OPERATIONS`,
   talepler → `REQUESTS`, duyuru → `ANNOUNCEMENT`).
-- `GET /api/notifications/unread-count` (varsa korunur) ve yeni `POST /api/notifications/read-all` →
-  `{ updated }` (yalnız kendi okunmamışları; idempotent).
+- Yeni `GET /api/notifications/unread-count` → `{ count }` (kendi okunmamış IN_APP) ve yeni
+  `POST /api/notifications/read-all` → `{ updated }` (kendi okunmamışları, IN_APP + EMAIL; idempotent). Tüm roller.
 - Yeni olaylar (IN_APP; işlemle aynı transaction; §21 `event_key` ile tekrar etmez):
 
   | Olay | Alıcı | Kategori | Anahtar |
@@ -646,6 +646,10 @@ velinin haritasında yalnız kendi çocuğunun durağı; school* üçlüsü V23:
 
 - Yaklaşma kontrolü konum yazımında (§16 tekli ve toplu uç) yapılır; toplu uçta yalnız en yeni nokta ve
   2 dakikadan yeni ise değerlendirilir. Konum yazımı bildirim hatasıyla başarısız olmaz.
+- Uygulama kararları: kayıt talebi bildirimi talep e-postası doğrulandığında (`EMAIL_VERIFIED`; sosyal
+  girişte hemen) gider, doğrulanmamış talep yöneticiye düşmez. "Ertesi gün" takvim günüdür. 2 dk tazelik
+  kuralı yalnız toplu uçta. Yoklama düzeltmesiyle oluşan kayıtlar ATTENDANCE bildirimi üretmez. Zamanlayıcılar
+  `app.notifications.scheduler.enabled=false` ile kapatılabilir (testlerde kapalı).
 - Metinler Türkçe ve kısa; öğrenci adı ve güzergâh adı içerir, adres içermez.
 
 ## Sözleşme değişiklik günlüğü

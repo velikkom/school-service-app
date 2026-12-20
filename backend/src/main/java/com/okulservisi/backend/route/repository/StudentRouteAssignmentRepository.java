@@ -38,6 +38,19 @@ public interface StudentRouteAssignmentRepository extends JpaRepository<StudentR
             @Param("excludingId") Long excludingId);
 
     /**
+     * §28 yaklaşma kontrolü (her konum yazımında): {@link #findActiveByRouteAndDirectionAndBusinessDate} ile aynı
+     * kural, öğrenci + durak tek sorguda (N+1 yok).
+     */
+    @Query("select a from StudentRouteAssignment a join fetch a.student join fetch a.stop "
+            + "where a.route.id = :routeId and a.direction = :direction "
+            + "and a.validFrom <= :businessDate "
+            + "and coalesce(a.validTo, {d '9999-12-31'}) >= :businessDate")
+    List<StudentRouteAssignment> findActiveWithStudentAndStop(
+            @Param("routeId") Long routeId,
+            @Param("direction") RouteDirection direction,
+            @Param("businessDate") LocalDate businessDate);
+
+    /**
      * {@code GET /api/trips/{id}/roster} — bir route+direction+businessDate için O TARİHTE aktif
      * (yani {@code validFrom <= businessDate} ve {@code coalesce(validTo, 9999-12-31) >= businessDate})
      * atamalar, durak sırasına ({@code stop.sequenceNo}) göre artan sırada. {@code findOverlapping}

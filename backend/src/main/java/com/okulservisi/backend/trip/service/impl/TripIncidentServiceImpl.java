@@ -4,6 +4,8 @@ import com.okulservisi.backend.auth.security.AuthenticatedUser;
 import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
 import com.okulservisi.backend.notification.service.OperationalNotificationService;
 import com.okulservisi.backend.trip.dto.request.TripIncidentCreateRequest;
 import com.okulservisi.backend.trip.dto.request.TripIncidentResolveRequest;
@@ -86,15 +88,19 @@ public class TripIncidentServiceImpl implements TripIncidentService {
         String label = TripLabels.describe(trip);
         String key = "trip-incident:" + saved.getId();
         switch (request.type()) {
-            case DELAY -> notificationService.notify(audienceResolver.familyUsers(trip), "Servis gecikmesi",
+            case DELAY -> notificationService.notify(audienceResolver.familyUsers(trip), NotificationCategory.OPERATIONS,
+                    "Servis gecikmesi",
                     label + " yaklaşık " + saved.getDelayMinutes() + " dakika gecikecek. Açıklama: " + saved.getNote(),
-                    key);
+                    key, NotificationLinks.MY_SERVICE);
             case BREAKDOWN, ROAD_CLOSURE -> notificationService.notify(audienceResolver.adminUsers(),
+                    NotificationCategory.OPERATIONS,
                     request.type() == TripIncidentType.BREAKDOWN ? "Araç arızası bildirildi" : "Yol kapanması bildirildi",
-                    label + ": " + saved.getNote() + " (" + reporter.getFullName() + ")", key);
+                    label + ": " + saved.getNote() + " (" + reporter.getFullName() + ")", key,
+                    NotificationLinks.trip(trip.getId()));
             case CANCELLATION_REQUEST -> notificationService.notify(audienceResolver.adminUsers(),
-                    "Sefer iptal talebi", label + " için iptal talebi açıldı: " + saved.getNote()
-                            + " (" + reporter.getFullName() + ")", key);
+                    NotificationCategory.REQUESTS, "Sefer iptal talebi", label + " için iptal talebi açıldı: "
+                            + saved.getNote() + " (" + reporter.getFullName() + ")", key,
+                    NotificationLinks.trip(trip.getId()));
         }
         return new Result(toResponse(saved), true);
     }
@@ -135,11 +141,11 @@ public class TripIncidentServiceImpl implements TripIncidentService {
         TripIncident saved = incidentRepository.saveAndFlush(incident);
         entityManager.refresh(saved);
 
-        notificationService.notify(List.of(saved.getReportedBy()),
+        notificationService.notify(List.of(saved.getReportedBy()), NotificationCategory.REQUESTS,
                 Boolean.TRUE.equals(request.approve()) ? "İptal talebiniz onaylandı" : "İptal talebiniz reddedildi",
                 TripLabels.describe(trip) + " için iptal talebiniz "
                         + (Boolean.TRUE.equals(request.approve()) ? "onaylandı" : "reddedildi") + ". Gerekçe: " + note,
-                "trip-incident:" + saved.getId() + ":resolved");
+                "trip-incident:" + saved.getId() + ":resolved", NotificationLinks.trip(trip.getId()));
         return toResponse(saved);
     }
 

@@ -5,6 +5,8 @@ import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
 import com.okulservisi.backend.common.service.AuditLogService;
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
 import com.okulservisi.backend.notification.service.OperationalNotificationService;
 import com.okulservisi.backend.parent.entity.Parent;
 import com.okulservisi.backend.parent.repository.ParentRepository;
@@ -130,11 +132,11 @@ public class StopChangeRequestServiceImpl implements StopChangeRequestService {
         StopChangeRequest saved = requestRepository.saveAndFlush(entity);
         entityManager.refresh(saved);
 
-        notificationService.notify(audienceResolver.adminUsers(), "Yeni durak değişikliği talebi",
+        notificationService.notify(audienceResolver.adminUsers(), NotificationCategory.REQUESTS, "Yeni durak değişikliği talebi",
                 student.getFullName() + " için " + TripLabels.direction(request.direction()) + " durağı "
                         + stop.getName() + " (" + stop.getRoute().getName() + ") olarak talep edildi, yürürlük "
                         + TripLabels.date(request.effectiveDate()) + ".",
-                "stop-change-request:" + saved.getId() + ":created");
+                "stop-change-request:" + saved.getId() + ":created", NotificationLinks.STOP_CHANGE_QUEUE);
         return toResponse(saved);
     }
 
@@ -284,7 +286,8 @@ public class StopChangeRequestServiceImpl implements StopChangeRequestService {
     private void notifyFamily(StopChangeRequest request, String title, String body) {
         List<User> recipients = new java.util.ArrayList<>(audienceResolver.familyUsersOfStudent(request.getStudent()));
         recipients.add(request.getRequestedBy());
-        notificationService.notify(recipients, title, body, "stop-change-request:" + request.getId() + ":decided");
+        notificationService.notify(recipients, NotificationCategory.REQUESTS, title, body,
+                "stop-change-request:" + request.getId() + ":decided", NotificationLinks.familyRequest());
     }
 
     private LocalDate today() {

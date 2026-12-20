@@ -2,21 +2,21 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { notificationsService } from "@/features/notifications/service/notificationsService";
-import { toList } from "@/lib/http/page";
 import { notificationKeys } from "./keys";
+import { notificationPolling } from "./refresh";
 
 /**
- * Zil sayacı: ayrı "okunmamış sayısı" ucu olmadığından son 100 bildirimdeki okunmamış IN_APP
- * kayıtlar sayılır (API referansı §10). 60 sn'de bir yenilenir.
+ * Zil sayacı: `GET /api/notifications/unread-count` (API.md §28) — okunmamış IN_APP sayısı.
+ * 30 sn'de bir ve pencere odağa geldiğinde yenilenir.
  */
 export function useUnreadCount({ enabled = true } = {}) {
   return useQuery({
     queryKey: notificationKeys.unread(),
     enabled,
-    refetchInterval: 60_000,
+    ...notificationPolling,
     queryFn: async () => {
-      const list = toList(await notificationsService.list({ size: 100, sort: "createdAt,desc" }));
-      return list.filter((n) => n.channel === "IN_APP" && !n.read).length;
+      const res = await notificationsService.unreadCount();
+      return Number(res?.count ?? 0);
     },
   });
 }

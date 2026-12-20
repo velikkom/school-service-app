@@ -18,6 +18,12 @@ import com.okulservisi.backend.auth.security.AuthenticatedUser;
 import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
+import com.okulservisi.backend.notification.service.OperationalNotificationService;
+import com.okulservisi.backend.route.entity.RouteDirection;
+import com.okulservisi.backend.trip.policy.TripAudienceResolver;
+import com.okulservisi.backend.trip.service.TripLabels;
 import com.okulservisi.backend.route.entity.StudentRouteAssignment;
 import com.okulservisi.backend.route.repository.StudentRouteAssignmentRepository;
 import com.okulservisi.backend.student.entity.Student;
@@ -60,6 +66,8 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
     private final StudentRouteAssignmentRepository studentRouteAssignmentRepository;
     private final TripAbsenceNoticeRepository absenceNoticeRepository;
     private final AttendanceCorrectionRequestRepository correctionRequestRepository;
+    private final TripAudienceResolver audienceResolver;
+    private final OperationalNotificationService notificationService;
 
     @Override
     @Transactional(isolation = Isolation.SERIALIZABLE)
@@ -219,11 +227,47 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
         event.setRecordedBy(userRepository.getReferenceById(principal.getUserId()));
         event.setReason(reason);
         event.setCorrection(false);
+        AttendanceEvent saved;
         try {
-            return attendanceEventRepository.save(event);
+            saved = attendanceEventRepository.save(event);
         } catch (DataIntegrityViolationException ex) {
             throw new ConflictException("Bu sefer+öğrenci+kayıt türü için zaten bir kayıt var.");
         }
+        notifyFamily(trip, student, saved);
+        return saved;
+    }
+
+    /** §28: yoklama olayı → öğrenci + aktif velileri (ATTENDANCE, {@code attendance-event:{id}}; aynı transaction). */
+    private void notifyFamily(Trip trip, Student student, AttendanceEvent event) {
+        String route = trip.getRoute().getName();
+        String name = student.getFullName();
+        boolean morning = trip.getDirection() == RouteDirection.MORNING;
+        String title;
+        String body;
+        switch (event.getEventType()) {
+            case BOARDING -> {
+                title = "Servise bindi";
+                body = morning
+                        ? name + " servise bindi (" + route + "), okula doğru yolda."
+                        : name + " okul çıkışı servise bindi (" + route + "), eve doğru yolda.";
+            }
+            case DROPOFF -> {
+                title = morning ? "Okula ulaştı" : "Eve bırakıldı";
+                body = morning
+                        ? name + " servisle (" + route + ") okula ulaştı."
+                        : name + " servisle (" + route + ") evine bırakıldı.";
+            }
+            case ABSENCE -> {
+                title = "Servise binmedi";
+                body = name + " bugünkü " + TripLabels.direction(trip.getDirection()).toLowerCase(java.util.Locale.forLanguageTag("tr"))
+                        + " seferinde servise binmedi (" + route + ").";
+            }
+            default -> {
+                return;
+            }
+        }
+        notificationService.notify(audienceResolver.familyUsersOfStudent(student), NotificationCategory.ATTENDANCE,
+                title, body, "attendance-event:" + event.getId(), NotificationLinks.MY_SERVICE);
     }
 
     private Trip getTrip(Long tripId) {

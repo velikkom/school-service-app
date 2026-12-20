@@ -1,5 +1,7 @@
 package com.okulservisi.backend.enrollment.service.impl;
 
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
 import com.okulservisi.backend.common.validation.TrPhone;
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
 import com.okulservisi.backend.common.crypto.SensitiveDataCipher;
@@ -126,11 +128,11 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         Contract savedContract = contractRepository.save(contract);
 
         if (tcConflict) {
-            notificationService.notify(audienceResolver.adminUsers(),
+            notificationService.notify(audienceResolver.adminUsers(), NotificationCategory.REQUESTS,
                     "Öz-kayıtta T.C. no çakışması",
                     "Yeni bir öz-kayıt başvurusundaki T.C. kimlik numarası mevcut bir öğrenci kaydıyla çakışıyor."
                             + " Sözleşme onayından önce öğrenci kaydını inceleyin.",
-                    "student:" + savedStudent.getId() + ":tc-conflict");
+                    "student:" + savedStudent.getId() + ":tc-conflict", NotificationLinks.ENROLLMENT_QUEUE);
         }
 
         return new EnrollmentResponse(

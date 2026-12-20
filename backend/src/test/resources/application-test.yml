@@ -54,3 +54,9 @@ app:
       REGISTER_CLIENT: 100000
       RESET_PASSWORD_CLIENT: 100000
       VERIFY_EMAIL_CLIENT: 100000
+  # §28 (Sprint 8): cron tetiklemeli bildirim zamanlayıcıları (personel hatırlatması, geç başlama, GPS kaybı)
+  # testlerde KAPALI — arka planda çalışıp bildirim sayımlarını bozmasınlar. Testler açık zaman/tarih alan
+  # aşırı yüklemeleri (TripNotificationScheduler#checkLateStarts(Instant) vb.) doğrudan çağırır.
+  notifications:
+    scheduler:
+      enabled: false

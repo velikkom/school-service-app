@@ -10,47 +10,56 @@ import ScreenState from "@/components/feedback/ScreenState";
 import Card from "@/components/ui/Card";
 import Notice from "@/components/ui/Notice";
 import { useAuth } from "@/providers/AuthProvider";
-import { formatRelativeDateTime } from "@/lib/formatting/date";
 import { NOTIFICATION_PAGE_SIZE, UNREAD_WINDOW, useNotificationList } from "../hooks/useNotificationList";
 import { useUnreadCount } from "../hooks/useUnreadCount";
-import { useMarkRead } from "../action/useMarkRead";
+import { useReadAll } from "../action/useMarkRead";
+import { useOpenNotification } from "../action/useOpenNotification";
+import { categoryFilterOptions } from "../lib/categoryMeta";
+import NotificationItem from "./NotificationItem";
 import styles from "../style/notifications.module.scss";
 
-function NotificationRow({ n, onRead, busy }) {
-  const content = (
-    <>
-      <span className={styles.icon} aria-hidden="true">
-        <i className="pi pi-bell" />
-      </span>
-      <span className={styles.body}>
-        <span className={styles.title}>{n.title}</span>
-        <span className={styles.text}>{n.body}</span>
-        <span className={styles.timeMobile}>{formatRelativeDateTime(n.createdAt)}</span>
-        {!n.read && <span className={styles.dot}>Okunmadı · okundu işaretlemek için dokunun</span>}
-      </span>
-      <span className={styles.time}>{formatRelativeDateTime(n.createdAt)}</span>
-    </>
-  );
-  if (n.read) return <div className={styles.item}>{content}</div>;
+const CATEGORY_OPTIONS = categoryFilterOptions();
+
+function CategoryFilter({ value, onChange }) {
   return (
-    <button type="button" className={`${styles.item} ${styles.unread}`} onClick={() => onRead(n.id)} disabled={busy} aria-label={`${n.title} — okundu işaretle`}>
-      {content}
-    </button>
+    <div className={styles.catFilter} role="group" aria-label="Kategoriye göre süz">
+      {CATEGORY_OPTIONS.map((o) => {
+        const active = value === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            className={active ? `${styles.chip} ${styles.chipActive}` : styles.chip}
+            aria-pressed={active}
+            onClick={() => onChange(o.value)}
+          >
+            {o.icon && <i className={`pi ${o.icon}`} aria-hidden="true" />}
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
-/** Bildirimler (tüm roller): Tümü / Okunmamış, yalnız uygulama içi kanal, okundu işaretleme. */
+/**
+ * Bildirimler (tüm roller): Tümü / Okunmamış + kategori süzgeci, yalnız uygulama içi kanal.
+ * Satıra tıklamak okundu işaretler; uygulama içi bağlantı varsa ilgili sayfaya gider.
+ */
 export default function NotificationsScreen() {
   const { role } = useAuth();
   const [filter, setFilter] = useState("all");
+  const [category, setCategory] = useState("ALL");
   const [page, setPage] = useState(0);
-  const query = useNotificationList({ filter, page });
+  const query = useNotificationList({ filter, page, category });
   const unreadCount = useUnreadCount();
-  const { markOne, markMany } = useMarkRead();
+  const readAll = useReadAll();
+  const { open, markOne } = useOpenNotification();
 
   const items = query.data?.items ?? [];
   const meta = query.data?.meta;
-  const unreadOnPage = items.filter((n) => !n.read).map((n) => n.id);
+  const windowed = query.data?.windowed ?? (filter === "unread" || category !== "ALL");
+  const hasUnread = (unreadCount.data ?? 0) > 0 || items.some((n) => !n.read);
   const unreadLabel = unreadCount.data ? `Okunmamış (${unreadCount.data})` : "Okunmamış";
 
   const options = [
@@ -70,7 +79,7 @@ export default function NotificationsScreen() {
         <Card
           padded={false}
           footer={
-            filter === "all" && meta && meta.totalPages > 1 ? (
+            !windowed && meta && meta.totalPages > 1 ? (
               <div className={styles.pager}>
                 <Paginator
                   first={page * NOTIFICATION_PAGE_SIZE}
@@ -81,8 +90,10 @@ export default function NotificationsScreen() {
                   currentPageReportTemplate="{currentPage} / {totalPages}"
                 />
               </div>
-            ) : filter === "unread" ? (
-              <span className="text-xs muted">Son {UNREAD_WINDOW} bildirim içindeki okunmamışlar gösterilir.</span>
+            ) : windowed ? (
+              <span className="text-xs muted">
+                Son {UNREAD_WINDOW} bildirim içinden {filter === "unread" ? "okunmamışlar" : "seçilen kategori"} gösterilir.
+              </span>
             ) : null
           }
         >
@@ -101,15 +112,22 @@ export default function NotificationsScreen() {
             />
             <Button
               type="button"
-              label="Buradakileri okundu işaretle"
+              label="Tümünü okundu say"
               icon="pi pi-check"
               size="small"
               text
-              disabled={unreadOnPage.length === 0 || markMany.isPending}
-              loading={markMany.isPending}
-              onClick={() => markMany.mutate(unreadOnPage)}
+              disabled={!hasUnread || readAll.isPending}
+              loading={readAll.isPending}
+              onClick={() => readAll.mutate()}
             />
           </div>
+          <CategoryFilter
+            value={category}
+            onChange={(c) => {
+              setCategory(c);
+              setPage(0);
+            }}
+          />
           {query.isPending && !query.data ? (
             <ScreenState kind="loading" rows={4} bare />
           ) : query.isError && !query.data ? (
@@ -118,7 +136,7 @@ export default function NotificationsScreen() {
             <ScreenState
               kind="empty"
               icon="pi-bell"
-              title={filter === "unread" ? "Okunmamış bildirim yok" : "Bildiriminiz yok"}
+              title={filter === "unread" ? "Okunmamış bildirim yok" : category !== "ALL" ? "Bu kategoride bildirim yok" : "Bildiriminiz yok"}
               message={filter === "unread" ? "Yeni bildirimler burada görünür." : "Sefer, talep ve ödeme gelişmeleri burada listelenir."}
               bare
             />
@@ -126,7 +144,7 @@ export default function NotificationsScreen() {
             <ul className={styles.list} aria-busy={query.isFetching}>
               {items.map((n) => (
                 <li key={n.id}>
-                  <NotificationRow n={n} busy={markOne.isPending && markOne.variables === n.id} onRead={(id) => markOne.mutate(id)} />
+                  <NotificationItem n={n} busy={markOne.isPending && markOne.variables === n.id} onOpen={open} />
                 </li>
               ))}
             </ul>

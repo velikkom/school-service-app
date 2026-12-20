@@ -153,9 +153,9 @@ class RouteControllerTest extends AbstractIntegrationTest {
         // olup olmamasina (yani diger testlerin kac route olusturdugu gibi KENDI KAPSAMI DISI bir
         // detaya) bagimli hale gelirdi - bu assertion'in amaci (yeni olusturulan kaydin listede
         // gorunmesi) icin sayfa boyutunun yeterince buyuk olmasi yeterlidir, siralama/sayim onemli
-        // degildir.
+        // degildir. sort=id,desc: suite büyüdükçe 100+ route olabileceği için yeni kayıt ilk sayfada kalsın.
         ResponseEntity<String> listResponse = restTemplate().exchange(
-                "/api/routes?size=100", HttpMethod.GET, new HttpEntity<>(authHeaderFor(admin)), String.class);
+                "/api/routes?size=100&sort=id,desc", HttpMethod.GET, new HttpEntity<>(authHeaderFor(admin)), String.class);
         assertThat(listResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(listResponse.getBody()).contains("\"id\":" + routeId);
 
@@ -201,7 +201,7 @@ class RouteControllerTest extends AbstractIntegrationTest {
         createTrip(otherRoute, createVehicle(), otherDriver, null, LocalDate.of(2026, 7, 1));
 
         ResponseEntity<String> listResponse = restTemplate().exchange(
-                "/api/routes?size=100", HttpMethod.GET, new HttpEntity<>(authHeaderFor(driver.getUser())), String.class);
+                "/api/routes?size=100&sort=id,desc", HttpMethod.GET, new HttpEntity<>(authHeaderFor(driver.getUser())), String.class);
         assertThat(listResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(listResponse.getBody())
                 .as("DRIVER sadece kendi atandığı (bir Trip'inin kullandığı) route'u görmeli")
@@ -229,7 +229,7 @@ class RouteControllerTest extends AbstractIntegrationTest {
         createTrip(ownRoute, createVehicle(), createDriver(), hostess, LocalDate.of(2026, 7, 2));
 
         ResponseEntity<String> listResponse = restTemplate().exchange(
-                "/api/routes?size=100", HttpMethod.GET, new HttpEntity<>(authHeaderFor(hostess.getUser())), String.class);
+                "/api/routes?size=100&sort=id,desc", HttpMethod.GET, new HttpEntity<>(authHeaderFor(hostess.getUser())), String.class);
         assertThat(listResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(listResponse.getBody())
                 .contains("\"id\":" + ownRoute.getId())

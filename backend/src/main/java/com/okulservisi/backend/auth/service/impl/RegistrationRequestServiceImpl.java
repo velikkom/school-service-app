@@ -1,5 +1,9 @@
 package com.okulservisi.backend.auth.service.impl;
 
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
+import com.okulservisi.backend.notification.service.OperationalNotificationService;
+import com.okulservisi.backend.trip.policy.TripAudienceResolver;
 import com.okulservisi.backend.common.validation.TrPhone;
 import com.okulservisi.backend.auth.entity.OAuthIdentity;
 import com.okulservisi.backend.auth.repository.OAuthIdentityRepository;
@@ -73,6 +77,20 @@ public class RegistrationRequestServiceImpl implements RegistrationRequestServic
     private final HostessRepository hostessRepository;
     private final com.okulservisi.backend.auth.service.PasswordManagementService passwordManagementService;
     private final AuditLogService auditLogService;
+    private final TripAudienceResolver audienceResolver;
+    private final OperationalNotificationService notificationService;
+
+    /**
+     * §28 "Yeni hesap kayıt talebi" → aktif ADMIN'ler. Talep ADMIN için ancak e-postası doğrulanınca
+     * işlenebilir hale gelir ({@code EMAIL_VERIFIED}; kuyruk ekranı da yalnız bunları gösterir), bu yüzden
+     * bildirim doğrulama anında yazılır; doğrulanmamış (kimliği belirsiz) başvurular yöneticiyi rahatsız etmez.
+     */
+    private void notifyAdminsOfNewRequest(RegistrationRequest request) {
+        notificationService.notify(audienceResolver.adminUsers(), NotificationCategory.REQUESTS,
+                "Yeni hesap kayıt talebi",
+                request.getFirstName() + " " + request.getLastName() + " hesap açılması için kayıt talebi gönderdi.",
+                "registration-request:" + request.getId() + ":created", NotificationLinks.REGISTRATION_QUEUE);
+    }
 
     /**
      * docs/SECURITY.md: kullanıcı var/yok fark etmeksizin her zaman 202 — bu metot (rate limit
@@ -165,6 +183,7 @@ public class RegistrationRequestServiceImpl implements RegistrationRequestServic
         registrationRequest.setEmailVerifiedAt(now);
         registrationRequestRepository.save(registrationRequest);
         registrationVerificationTokenRepository.invalidateAllUnusedForRequest(registrationRequest.getId(), now);
+        notifyAdminsOfNewRequest(registrationRequest);
     }
 
     @Override

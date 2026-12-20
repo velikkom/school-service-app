@@ -55,4 +55,13 @@ public class Notification extends BaseAuditable {
      */
     @Column(name = "event_key")
     private String eventKey;
+
+    /** V25 (docs/API.md §28): bildirim kategorisi; eski kayıtlar ve broadcast dışı genel bildirimler {@code OTHER}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", nullable = false, length = 30)
+    private NotificationCategory category = NotificationCategory.OTHER;
+
+    /** V25: uygulama içi yol (örn. {@code /seferler/28}, {@code /servisim}); yoksa NULL. */
+    @Column(name = "link", length = 300)
+    private String link;
 }

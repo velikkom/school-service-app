@@ -5,6 +5,7 @@ import com.okulservisi.backend.common.exception.BadRequestException;
 import com.okulservisi.backend.common.exception.NotFoundException;
 import com.okulservisi.backend.notification.dto.request.NotificationBroadcastRequest;
 import com.okulservisi.backend.notification.entity.Notification;
+import com.okulservisi.backend.notification.entity.NotificationCategory;
 import com.okulservisi.backend.notification.entity.NotificationChannel;
 import com.okulservisi.backend.notification.repository.NotificationRepository;
 import com.okulservisi.backend.notification.service.NotificationMailService;
@@ -56,6 +57,18 @@ public class NotificationServiceImpl implements NotificationService {
             notification = notificationRepository.save(notification);
         }
         return notification;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long unreadCount(AuthenticatedUser principal) {
+        return notificationRepository.countUnreadInApp(principal.getUserId());
+    }
+
+    @Override
+    @Transactional
+    public int markAllRead(AuthenticatedUser principal) {
+        return notificationRepository.markAllRead(principal.getUserId());
     }
 
     @Override
@@ -115,6 +128,7 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setTitle(title);
         notification.setBody(body);
         notification.setRead(false);
+        notification.setCategory(NotificationCategory.ANNOUNCEMENT);
         notificationRepository.save(notification);
     }
 

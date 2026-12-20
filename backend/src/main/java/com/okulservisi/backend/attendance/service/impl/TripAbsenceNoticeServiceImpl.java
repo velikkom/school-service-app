@@ -11,6 +11,11 @@ import com.okulservisi.backend.attendance.service.TripAbsenceNoticeService;
 import com.okulservisi.backend.auth.security.AuthenticatedUser;
 import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.common.exception.NotFoundException;
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import com.okulservisi.backend.notification.service.NotificationLinks;
+import com.okulservisi.backend.notification.service.OperationalNotificationService;
+import com.okulservisi.backend.trip.policy.TripAudienceResolver;
+import com.okulservisi.backend.trip.service.TripLabels;
 import com.okulservisi.backend.parent.entity.Parent;
 import com.okulservisi.backend.parent.repository.ParentRepository;
 import com.okulservisi.backend.parent.repository.ParentStudentLinkRepository;
@@ -54,6 +59,8 @@ public class TripAbsenceNoticeServiceImpl implements TripAbsenceNoticeService {
     private final AttendanceStatusResolver attendanceStatusResolver;
     private final TripAccessGuard tripAccessGuard;
     private final EntityManager entityManager;
+    private final TripAudienceResolver audienceResolver;
+    private final OperationalNotificationService notificationService;
 
     @Override
     @Transactional
@@ -88,6 +95,10 @@ public class TripAbsenceNoticeServiceImpl implements TripAbsenceNoticeService {
         notice.setStatus(AbsenceNoticeStatus.ACTIVE);
         TripAbsenceNotice saved = noticeRepository.saveAndFlush(notice);
         entityManager.refresh(saved); // created_at DB tarafında üretilir
+        notifyStaff(trip, student, "Servise binmeyecek",
+                student.getFullName() + " için veli, " + TripLabels.describe(trip) + " servise binmeyeceğini bildirdi."
+                        + (saved.getNote() == null ? "" : " Not: " + saved.getNote()),
+                "absence-notice:" + saved.getId() + ":created");
         return new Result(toResponse(saved), true);
     }
 
@@ -111,7 +122,12 @@ public class TripAbsenceNoticeServiceImpl implements TripAbsenceNoticeService {
         }
         notice.setStatus(AbsenceNoticeStatus.WITHDRAWN);
         notice.setWithdrawnAt(Instant.now());
-        return toResponse(noticeRepository.saveAndFlush(notice));
+        TripAbsenceNotice saved = noticeRepository.saveAndFlush(notice);
+        notifyStaff(trip, saved.getStudent(), "Binmeyecek bildirimi geri alındı",
+                saved.getStudent().getFullName() + " için veli, " + TripLabels.describe(trip)
+                        + " \"servise binmeyecek\" bildirimini geri aldı; öğrenci servise binecek.",
+                "absence-notice:" + saved.getId() + ":withdrawn");
+        return toResponse(saved);
     }
 
     @Override
@@ -120,6 +136,12 @@ public class TripAbsenceNoticeServiceImpl implements TripAbsenceNoticeService {
         tripAccessGuard.assertStaffAssigned(tripId, principal);
         return noticeRepository.findByTripIdAndStatusOrderByCreatedAtAsc(tripId, AbsenceNoticeStatus.ACTIVE)
                 .stream().map(this::toResponse).toList();
+    }
+
+    /** §28: seferin şoför + hostesine (OPERATIONS, {@code /seferler/{id}}; aynı transaction). */
+    private void notifyStaff(Trip trip, Student student, String title, String body, String eventKey) {
+        notificationService.notify(audienceResolver.staffUsers(trip), NotificationCategory.OPERATIONS, title, body,
+                eventKey, NotificationLinks.trip(trip.getId()));
     }
 
     private Parent requireParent(AuthenticatedUser principal) {

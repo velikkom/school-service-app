@@ -11,7 +11,7 @@ import { formatLongDate, formatDate, todayISO } from "@/lib/formatting/date";
 import { Avatar } from "@/components/ui/Notice";
 import { usePageMetaValue } from "@/components/layout/PageMeta";
 import { usePendingCounts } from "@/features/requests/hooks/usePendingCounts";
-import { useUnreadCount } from "@/features/notifications/hooks/useUnreadCount";
+import NotificationBell from "@/features/notifications/components/NotificationBell";
 import styles from "./AppShell.module.scss";
 
 function BrandMark({ size = 34 }) {
@@ -49,7 +49,6 @@ export default function AppShell({ children }) {
   const active = findActiveItem(role, pathname);
   const isAdmin = role === "ADMIN";
   const counts = usePendingCounts({ enabled: isAdmin }).data ?? {};
-  const unread = useUnreadCount().data ?? 0;
 
   const title = meta.title || active?.label || "ServisFlow";
   const today = todayISO();
@@ -114,10 +113,7 @@ export default function AppShell({ children }) {
               <i className="pi pi-calendar" aria-hidden="true" />
               {formatLongDate(today)}
             </span>
-            <Link href="/bildirimler" className={styles.iconBtn} aria-label={`Bildirimler${unread ? `, ${unread} okunmamış` : ""}`}>
-              <i className="pi pi-bell" aria-hidden="true" />
-              {unread > 0 && <span className={styles.dot}>{unread > 99 ? "99+" : unread}</span>}
-            </Link>
+            <NotificationBell className={styles.iconBtn} dotClassName={styles.dot} />
             <Link href="/profil" className={styles.userChip}>
               <Avatar name={user.fullName} />
               <span className={styles.who}>
@@ -142,10 +138,7 @@ export default function AppShell({ children }) {
             <div className={styles.mTitle}>{title}</div>
             <div className={styles.mSub}>{meta.subtitle || `${formatDate(today)} · ${ROLE_LABELS[role]}`}</div>
           </div>
-          <Link href="/bildirimler" className={styles.iconBtn} aria-label={`Bildirimler${unread ? `, ${unread} okunmamış` : ""}`}>
-            <i className="pi pi-bell" aria-hidden="true" />
-            {unread > 0 && <span className={styles.dot}>{unread > 99 ? "99+" : unread}</span>}
-          </Link>
+          <NotificationBell className={styles.iconBtn} dotClassName={styles.dot} />
         </header>
 
         <main id="icerik" className={styles.content} tabIndex={-1}>
