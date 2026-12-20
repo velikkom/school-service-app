@@ -59,6 +59,94 @@ describe("veli landing sayfası (/)", () => {
     expect(screen.getByText(/servis firmanızla iletişime geçin/)).toBeInTheDocument();
   });
 
+  it("Sprint 6: üst menü, ilk ekran ve kapanışta Giriş (/login) ve Kayıt ol (/kayit-talebi) yan yana", () => {
+    render(<LandingPage />);
+    const banner = screen.getByRole("banner");
+    expect(within(banner).getByRole("link", { name: "Giriş" })).toHaveAttribute("href", "/login");
+    // Üst çubuktaki düğme + dar ekran menüsündeki öğe.
+    const bannerRegisters = within(banner).getAllByRole("link", { name: "Kayıt ol" });
+    expect(bannerRegisters).toHaveLength(2);
+    for (const link of bannerRegisters) expect(link).toHaveAttribute("href", "/kayit-talebi");
+
+    const heroActions = screen.getByRole("heading", { level: 1 }).closest(".hero__copy");
+    expect(within(heroActions).getByRole("link", { name: /^Giriş$/ })).toHaveAttribute("href", "/login");
+    expect(within(heroActions).getByRole("link", { name: "Kayıt ol" })).toHaveAttribute("href", "/kayit-talebi");
+
+    const closing = screen.getByRole("region", { name: "Bugünkü servis bilgisi veli panelinizde." });
+    expect(within(closing).getByRole("link", { name: /^Giriş$/ })).toHaveAttribute("href", "/login");
+    expect(within(closing).getByRole("link", { name: "Kayıt ol" })).toHaveAttribute("href", "/kayit-talebi");
+    expect(within(closing).getByText(/yoksa kayıt talebi bırakın/)).toBeInTheDocument();
+  });
+
+  it("Sprint 6: hero notu ve SSS hesabın iki yoldan (yönetici ya da kayıt talebi) açıldığını anlatır", () => {
+    render(<LandingPage />);
+    const hero = screen.getByRole("heading", { level: 1 }).closest(".hero__copy");
+    expect(within(hero).getByText(/Hesabınızı servis firmanız açar ya da siz kayıt talebi bırakırsınız/)).toBeInTheDocument();
+    expect(within(hero).getByText(/e-posta doğrulaması ve\s+yönetici onayıyla hesaba dönüşür/)).toBeInTheDocument();
+
+    const faq = screen.getByRole("region", { name: "Sık sorulan sorular" });
+    const access = within(faq).getByText("Hesabıma nasıl erişirim?").closest("details");
+    expect(within(access).getByText(/Veli hesabı iki yoldan açılır/)).toBeInTheDocument();
+    expect(within(access).getByText(/yöneticisi hesabınızı oluşturur ya da siz kayıt\s+talebi bırakırsınız/)).toBeInTheDocument();
+    expect(within(access).getByText(/doğrulama bağlantısında şifrenizi belirlersiniz/)).toBeInTheDocument();
+    expect(within(access).getByText(/kurum yöneticisinin onayına gider/)).toBeInTheDocument();
+  });
+
+  it("Sprint 6: konum bölümü harita, ~15 sn yenileme, çevrimdışı kuyruk ve 'Bağlantı yok' eşiğini anlatır", () => {
+    render(<LandingPage />);
+    const heading = screen.getByRole("heading", { level: 2, name: "Servis yoldayken aracı haritada görün." });
+    expect(heading).toHaveAttribute("id", "konum-baslik");
+    const section = heading.closest("section");
+    expect(section).toHaveAttribute("id", "konum");
+    expect(section).toHaveAttribute("aria-labelledby", "konum-baslik");
+    expect(within(section).getByText(/çocuğunuzun durağı aynı haritadadır/)).toBeInTheDocument();
+    expect(within(section).getByText(/okul da işaretlenir/)).toBeInTheDocument();
+    expect(within(section).getByText(/Harita yaklaşık 15\s+saniyede bir yenilenir/)).toBeInTheDocument();
+    expect(within(section).getByText(/konumlar telefonunda bekletilir/)).toBeInTheDocument();
+    expect(within(section).getByText(/90 saniyeden uzun süre gelmezse “Bağlantı yok”/)).toBeInTheDocument();
+
+    const preview = within(section).getByRole("group", { name: "Örnek konum görünümü" });
+    expect(within(preview).getByText(/Haritada aç/)).toBeInTheDocument();
+    expect(within(preview).getByText("Araç")).toBeInTheDocument();
+    expect(within(preview).getByText("Durağınız")).toBeInTheDocument();
+    expect(within(preview).getByText("Okul")).toBeInTheDocument();
+    // Önizleme gerçek bir bağlantı değil: sayfadan dışarı link vermez.
+    expect(within(preview).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  it("Sprint 6: menü düğmesi menüyü açar; menüdeki Kayıt ol /kayit-talebi'ye gider ve seçilince menü kapanır", async () => {
+    const user = userEvent.setup();
+    render(<LandingPage />);
+    const toggle = screen.getByRole("button", { name: "Menü" });
+    expect(toggle).toHaveAttribute("aria-controls", "nav-links");
+    const menu = document.getElementById("nav-links");
+    expect(menu).not.toHaveClass("is-open");
+    const menuRegister = within(menu).getByRole("link", { name: "Kayıt ol" });
+    expect(menuRegister).toHaveAttribute("href", "/kayit-talebi");
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(menu).toHaveClass("is-open");
+    expect(within(menu).getByRole("link", { name: "Kayıt ol" })).toBeVisible();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(menu).not.toHaveClass("is-open");
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    // jsdom sayfa değiştiremez; tarayıcı gezintisini engelle, yalnızca menünün kapanmasını doğrula.
+    const stopNav = (e) => e.preventDefault();
+    document.addEventListener("click", stopNav);
+    try {
+      await user.click(menuRegister);
+    } finally {
+      document.removeEventListener("click", stopNav);
+    }
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(menu).not.toHaveClass("is-open");
+  });
+
   it("mobil menü düğmesi aç/kapat durumunu bildirir, Esc ile kapanır", async () => {
     const user = userEvent.setup();
     render(<LandingPage />);

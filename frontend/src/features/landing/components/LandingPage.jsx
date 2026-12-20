@@ -9,7 +9,7 @@ import LiveLocationPreview from "./LiveLocationPreview";
 /**
  * Herkese açık veli landing sayfası (oturumsuz `/`). Kaynak: docs/design/parent-landing-prototype
  * (2026-11-30). Metinler uygulamanın gerçek ekran adları ve akışlarıyla eşleşir (PARENT menüsü, Bugünkü Servis,
- * Yoklama Geçmişi, Ödemeler ve Ekstre, kayıt talebi). Önizlemelerdeki kayıtlar örnektir ve öyle etiketlenmiştir.
+ * Yoklama Geçmişi, Ödemeler ve Ekstre, kayıt talebi, Sprint 4–5 veli haritası ve şoför konum paylaşımı). Önizlemelerdeki kayıtlar örnektir ve öyle etiketlenmiştir.
  * Yeni özellik vaadi eklemeden önce docs/API.md ve docs/RBAC_MATRIX.md doğrulanmalıdır.
  */
 
@@ -101,7 +101,8 @@ export default function LandingPage() {
                 </Link>
               </div>
               <p className="hero__note">
-                Hesabınız servis firmanız tarafından açılır. Giriş için e-posta adresinizi ve şifrenizi kullanın.
+                Hesabınızı servis firmanız açar ya da siz kayıt talebi bırakırsınız; talep, e-posta doğrulaması ve
+                yönetici onayıyla hesaba dönüşür. Giriş için e-posta adresinizi ve şifrenizi kullanın.
               </p>
             </div>
 
@@ -165,16 +166,21 @@ export default function LandingPage() {
           <div className="wrap live__grid">
             <div className="live__copy">
               <p className="eyebrow eyebrow--dark">Servis yoldayken</p>
-              <h2 id="konum-baslik">Aracın son konumunu panelinizden görün.</h2>
+              <h2 id="konum-baslik">Servis yoldayken aracı haritada görün.</h2>
               <p className="section-lede">
-                Sefer başladığında, şoförün paylaştığı son konum <b>Bugünkü Servis</b> ekranında görünür. Konum
-                yaklaşık 15 saniyede bir yenilenir; ekranda son konumun saati ve ne kadar önce güncellendiği yazar.
+                Sefer başladığında <b>Bugünkü Servis</b> ekranında bir harita açılır: aracın son konumu ve
+                çocuğunuzun durağı aynı haritadadır; okulun konumu girilmişse okul da işaretlenir. Harita yaklaşık 15
+                saniyede bir yenilenir; altında son konumun saati ve ne kadar önce güncellendiği yazar.
               </p>
               <ul className="live__facts">
-                <li>Konum yalnızca yoldaki seferlerde gösterilir.</li>
-                <li>Konum, şoför uygulamada konum paylaşımını açtığında gönderilir.</li>
-                <li>Konum bir süre gelmezse “Bağlantı yok” uyarısını görürsünüz.</li>
-                <li>“Haritada aç” bağlantısıyla son konumu haritada açabilirsiniz.</li>
+                <li>
+                  Şoför sefer sırasında uygulamada konum paylaşımını açar. Paylaşım açık kaldıkça konum, araç ilerledikçe
+                  ve en geç yaklaşık 15 saniyede bir gönderilir.
+                </li>
+                <li>Şoförün bağlantısı koparsa konumlar telefonunda bekletilir, bağlantı gelince gönderilir.</li>
+                <li>Haritada yalnızca kendi çocuğunuzun durağı görünür; diğer öğrencilerin durakları gösterilmez.</li>
+                <li>Konum 90 saniyeden uzun süre gelmezse “Bağlantı yok” uyarısını görürsünüz.</li>
+                <li>Konum yalnızca yoldaki seferlerde gösterilir. “Haritada aç” bağlantısı son konumu yeni sekmede açar.</li>
               </ul>
             </div>
             <LiveLocationPreview />
@@ -297,12 +303,13 @@ export default function LandingPage() {
                 <summary>Hesabıma nasıl erişirim?</summary>
                 <div className="faq__body">
                   <p>
-                    Veli hesabınız servis firmanızın yöneticisi tarafından oluşturulur. “Giriş” sayfasında
-                    e-posta adresinizi ve şifrenizi yazarak giriş yapın.
+                    Veli hesabı iki yoldan açılır: servis firmanızın yöneticisi hesabınızı oluşturur ya da siz kayıt
+                    talebi bırakırsınız. Hesabınız açıldıktan sonra “Giriş” sayfasında e-posta adresinizi ve şifrenizi
+                    yazarak giriş yapın.
                   </p>
                   <p>
-                    Henüz hesabınız yoksa giriş sayfasındaki <b>“Kayıt talebi bırakın”</b> bağlantısını
-                    kullanabilirsiniz. E-postanıza gelen doğrulama bağlantısında şifrenizi belirlersiniz; talebiniz
+                    Kayıt talebi için bu sayfadaki ya da giriş sayfasındaki <b>“Kayıt talebi bırakın”</b> bağlantısını
+                    kullanın. E-postanıza gelen doğrulama bağlantısında şifrenizi belirlersiniz; talebiniz
                     ardından kurum yöneticisinin onayına gider. Onaylandığında giriş yapabilirsiniz.
                   </p>
                 </div>
@@ -317,7 +324,8 @@ export default function LandingPage() {
                       durumu ve çocuğunuzun “Bindi” ya da “İndi” durumu.
                     </li>
                     <li>
-                      <b>Servis yoldayken:</b> aracın son konumu, konumun saati ve ne kadar önce güncellendiği.
+                      <b>Servis yoldayken:</b> aracın son konumu ile çocuğunuzun durağını gösteren harita, konumun saati
+                      ve ne kadar önce güncellendiği.
                     </li>
                     <li>
                       <b>Yoklama Geçmişi:</b> seçtiğiniz tarih aralığındaki biniş ve iniş kayıtları, saatleriyle
@@ -421,7 +429,7 @@ export default function LandingPage() {
         <section className="closing" aria-labelledby="kapanis-baslik">
           <div className="wrap closing__inner">
             <h2 id="kapanis-baslik">Bugünkü servis bilgisi veli panelinizde.</h2>
-            <p>E-posta adresiniz ve şifrenizle giriş yapın.</p>
+            <p>Hesabınız varsa e-posta adresiniz ve şifrenizle giriş yapın; yoksa kayıt talebi bırakın.</p>
             <div className="closing__actions">
               <Link className="btn btn--amber btn--lg" href="/login">
                 Giriş
