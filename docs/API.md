@@ -158,6 +158,11 @@ kanıtlandı — bkz. docs/TEST_PLAN.md "Sprint 1 — backend atomiklik" ve docs
 - `StudentResponse`'a §19/§20 ile `schoolId` eklendi (nullable — veli öz-kayıt sihirbazından VEYA
   ADMIN'in dropdown'dan okul seçtiği öğrencilerde dolu; hiçbiri olmadıysa `null`).
 - `POST /api/students/{id}/deactivate` (ADMIN) — soft deactivate (silme yok)
+- 2026-12-20 (V24, Sprint 7): `POST`/`PATCH` ek opsiyonel `latitude`, `longitude` (öğrencinin evinin konumu; ikisi
+  birlikte, aralık −90..90 / −180..180, tek gelirse `400`); `PATCH` `clearLocation: true` konumu siler (lat/lng ile
+  birlikte gönderilirse `400`). `StudentResponse` + `latitude`, `longitude` (JSON sayı, 6 hane). Konum yazılınca
+  öğrencinin konumsuz ev durakları (HOME) bu konumu alır; konumu elle girilmiş duraklara dokunulmaz. Konum
+  ADMIN'e açıktır; PARENT/STUDENT yanıtında da kendi kaydı için görünür (zaten kendi adresleri).
 
 ### Öğrenci hesabı bağı (Sprint 3 — 2026-11-24)
 
@@ -271,7 +276,7 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
 - **Atama panosu** (2026-12-14, ADMIN): sabah ve akşam ayrı yönetilir (bir çocuk iki yönde farklı servislerde olabilir).
   - `GET /api/assignments/board?direction=&date=` (`date` yoksa bugün, Europe/Istanbul) → TÜM aktif öğrenciler, düz
     dizi `[{ studentId, fullName, schoolName, grade, city, district, neighborhood, addressLine, hasAddress,
-    assignmentId?, routeId?, routeName?, stopId?, stopName?, validFrom?, validTo? }]`; atama alanları o yön+tarihte
+    assignmentId?, routeId?, routeName?, stopId?, stopName?, validFrom?, validTo? }]` (2026-12-20 V24: + `hasLocation`); atama alanları o yön+tarihte
     aktif atamadan gelir. Sıra: adresi olanlar önce, il › ilçe › mahalle › adres › ad (tr-TR) — aynı mahalledekiler yan yana.
   - `POST /api/assignments/bulk` `{ studentIds[1..500], routeId, validFrom }` → yön güzergâhtan; her öğrenci ev
     durağıyla atanır. O tarihte aynı yönde başka güzergâhta aktif ataması olan öğrenci taşınır (aynı gün başlayan
@@ -279,6 +284,23 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
     skipped: [{ studentId, fullName, reason }] }` (adres yok, zaten bu güzergâhta, ileri tarihli çakışma…).
   - `POST /api/assignments/bulk-remove` `{ studentIds, direction, date }` → o tarihte aktif atama `date-1`'de biter;
     `date`'te başlayan atama silinir (durak değişikliği talebine bağlıysa atlanır); boşalan ev durağı silinir. Aynı yanıt biçimi.
+- **Otomatik atama önerisi** (2026-12-20, Sprint 7, ADMIN): sistem yalnız öneri üretir; atama yöneticinin
+  onayıyla mevcut `POST /api/assignments/bulk` ile yapılır (öneri ucu veri yazmaz).
+  - `GET /api/assignments/suggestions?direction=&date=` (`date` yoksa bugün) → o yön+tarihte aktif ataması
+    OLMAYAN tüm aktif öğrenciler: `[{ studentId, fullName, schoolId, schoolName, district, neighborhood,
+    hasAddress, hasLocation, best: { routeId, routeName, basis, distanceMeters?, sameNeighborhoodCount?,
+    nearestStopName?, load, capacity? } | null, alternatives: [aynı şekil, en çok 2], note? }]`.
+  - Aday güzergâhlar: o yönde aktif güzergâhlar. Güzergâhın okulu ve öğrencinin okulu doluysa ve farklıysa aday
+    değildir. Doluluk: `load` = güzergâhın o tarihte o yöndeki aktif atama sayısı; `capacity` = güzergâhın en son
+    seferindeki aracın kapasitesi (sefer yoksa `null`). `load >= capacity` olan güzergâh aday değildir.
+  - Puanlama: öğrencinin konumu varsa ve güzergâhta konumlu durak varsa `basis = "DISTANCE"`: en yakın durağa
+    kuş uçuşu mesafe (`distanceMeters`, `nearestStopName`); 3 km'den uzak güzergâh aday değildir. Yoksa
+    `basis = "NEIGHBORHOOD"`: güzergâhta aynı il/ilçe/mahalleden aktif atanmış öğrenci sayısı
+    (`sameNeighborhoodCount` > 0 şart), ikinci ölçüt aynı ilçe. Sıralama: DISTANCE adayları mesafeye göre önce,
+    sonra NEIGHBORHOOD adayları sayıya göre; eşitlikte düşük `load`.
+  - Aday yoksa `best: null` ve `note`: "Adres yok", "Konum yok ve mahallede atanmış öğrenci yok", "Uygun
+    güzergâh yok (okul/kapasite)" gibi kısa Türkçe açıklama.
+  - Öneri listesi `best` dolu olanlar önce, sonra il › ilçe › mahalle › ad (tr-TR).
 - Aynı öğrenci + aynı yön + çakışan tarih aralığında birden fazla **aktif** atama yasak (overlap kontrolü).
 - ADMIN CRUD; PARENT/STUDENT salt-okunur kendi kapsamında.
 

@@ -63,6 +63,10 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
     mevcut `school_name` okuyan hiçbir yer kırılmaz). ADMIN'in `/api/students` üzerinden DOĞRUDAN
     öğrenci oluşturma formu bu turda dropdown'a GEÇİRİLMEDİ — hâlâ serbest metin `school_name`
     kullanıyor, `school_id` o yoldan `null` kalır (bkz. docs/KNOWN_LIMITATIONS.md).
+  - V24 (2026-12-20, Sprint 7): `latitude`, `longitude` NUMERIC(9,6) NULL — öğrencinin evinin konumu
+    (ikisi birlikte ya da ikisi de null; aralık CHECK'li, okul konumuyla aynı kural). Otomatik atama önerisi
+    (API.md §8) mesafeyi bununla hesaplar; konumsuz HOME durağı oluşturulurken/konum yazılınca durağa kopyalanır.
+    İndeks yok (öneri hesabı bellek içinde, öğrenci sayısı tek firma ölçeğinde küçük).
 - **parent**(id, user_id FK UNIQUE, full_name, phone, tc_no NULL UNIQUE(where not null))
 - **parent_student_link**(id, parent_id FK, student_id FK, relation_type, is_active, revoked_at NULL,
   created_at) — UNIQUE(parent_id, student_id)

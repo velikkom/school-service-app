@@ -10,7 +10,7 @@ main'e alınır.
 | 4 | Okul konumu ve güzergâhın okulu | Bitti (main `4dbaa35`, 2026-12-18) |
 | 5 | Şoför telefonundan gerçek GPS (HTTPS test yayını + sürekli konum gönderimi) | Bitti (main `100599a`, 2026-12-20) |
 | 6 | Yarım kalan landing çalışması (`feat/landing-auth-buttons`) | Bitti (main `cb3c446`, 2026-12-20) |
-| 7 | Otomatik öğrenci ataması (adrese göre güzergâh önerisi) | Bekliyor |
+| 7 | Otomatik öğrenci ataması (adrese göre güzergâh önerisi) | Devam ediyor |
 
 ## Sprint 4 — Okul konumu
 
@@ -83,6 +83,25 @@ Kapsam:
 Bitti tanımı: landing birim testleri ve E2E (s3-session-and-mail kök route testi) yeşil; üç genişlikte
 ekran görüntüsüyle kontrol edildi.
 
-## Sprint 7
+## Sprint 7 — Otomatik öğrenci ataması (öneri + onay)
 
-Ayrıntılar sprint başlarken bu dosyaya eklenir.
+Amaç: atanmamış öğrenciler için sistem uygun güzergâhı önersin; yönetici önerileri gözden geçirip tek
+tıkla atasın. Sistem kendi başına atama yapmaz.
+
+Kapsam:
+- **DB (V24)**: `student.latitude/longitude` (okul konumuyla aynı kural).
+- **API** (API.md §3 ve §8 "2026-12-20"): öğrenci konumu (create/PATCH/`clearLocation`, yanıtta), atama
+  panosu `hasLocation`, yeni `GET /api/assignments/suggestions` (yalnız okur). Uygulama mevcut toplu atama ucuyla.
+- **Konum kaynağı**: adres metni dış bir servise (geocoding) GÖNDERİLMEZ (öğrenci adresleri kişisel veri;
+  kullanıcı aksini isterse ayrı karar). Konum yöneticinin öğrenci formunda haritaya tıklamasıyla girilir;
+  konum yoksa mahalle eşleşmesi kullanılır.
+- **Arayüz**:
+  - Öğrenci formu: okul formundaki gibi haritadan ev konumu seçme / temizleme.
+  - Atama panosu: "Otomatik öner" düğmesi → öneri penceresi: atanmamış öğrenciler, önerilen güzergâh, gerekçe
+    ("En yakın durak 350 m — Çamlık Sitesi kapısı" / "Aynı mahalleden 4 öğrenci"), doluluk (12/16),
+    alternatif seçimi, onay kutuları; "Seçilenleri ata" → güzergâh başına `POST /bulk`, sonuç özeti
+    (atlananlar gerekçesiyle). Önerisi olmayanlar notuyla ayrı listelenir.
+  - Panoda konumu olmayan öğrencide küçük "Konum yok" işareti.
+
+Bitti tanımı: backend + frontend testleri yeşil, izole E2E yeşil; Chrome'da Buca verisiyle birkaç öğrenciyi
+atamadan çıkarıp önerinin onları doğru güzergâha önermesi ve onayla atanması.
