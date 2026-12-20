@@ -140,6 +140,11 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
   - V25 (2026-12-20, Sprint 8): `category VARCHAR(30) NOT NULL DEFAULT 'OTHER'` (CHECK: TRIP_STATUS,
     APPROACH, ATTENDANCE, OPERATIONS, REQUESTS, ANNOUNCEMENT, REMINDER, OTHER), `link VARCHAR(300) NULL`;
     index `(recipient_user_id, is_read)` okunmamış sayımı için. Bkz. API.md §28.
+- **push_subscription** (V26, Sprint 9)(id, user_id FK app_user ON DELETE CASCADE, endpoint TEXT UNIQUE,
+  p256dh VARCHAR(200), auth VARCHAR(100), user_agent VARCHAR(300) NULL, created_at, last_success_at NULL,
+  failure_count INT DEFAULT 0); index(user_id).
+- **notification_preference** (V26)(user_id FK ON DELETE CASCADE, category VARCHAR(30) CHECK §28 listesi,
+  push_enabled BOOLEAN NOT NULL, updated_at; PK(user_id, category)). Kayıt yoksa varsayılan açık.
 - **vehicle_location**(id, trip_id FK, lat, lng, recorded_at timestamptz, created_at)
   - Index(trip_id, recorded_at desc). Saklama: 90 gün — `VehicleLocationRetentionScheduler`
     (günlük 02:30 Europe/Istanbul) `recorded_at`'ı 90 günden eski kayıtları siler.

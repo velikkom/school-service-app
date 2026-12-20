@@ -654,6 +654,31 @@ velinin haritasında yalnız kendi çocuğunun durağı; school* üçlüsü V23:
   `app.notifications.scheduler.enabled=false` ile kapatılabilir (testlerde kapalı).
 - Metinler Türkçe ve kısa; öğrenci adı ve güzergâh adı içerir, adres içermez.
 
+## 29. Anlık bildirim (Web Push) ve bildirim tercihleri (2026-12-20, Sprint 9, V26)
+
+Tüm roller, yalnız kendi kayıtları. Uygulama içi zil (§15, §28) değişmez; push onun üstüne ek kanaldır.
+
+- `GET /api/push/config` → `{ enabled, publicKey }`. Sunucuda `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/
+  `VAPID_SUBJECT` yoksa `{ enabled: false, publicKey: null }` ve push gönderilmez (uygulama normal çalışır).
+- `POST /api/push/subscriptions` `{ endpoint, keys: { p256dh, auth }, userAgent? }` → `201` yeni / `200` var olan.
+  `endpoint` benzersizdir; başka kullanıcıya kayıtlıysa mevcut kullanıcıya taşınır (aynı tarayıcıda hesap
+  değişimi). `endpoint` yalnız `https://`; alanlar boş olamaz (`400`). Kullanıcı başına en çok 10 abonelik (en
+  eskisi silinir).
+- `DELETE /api/push/subscriptions?endpoint=...` → `204` (yalnız kendi aboneliği; yoksa da `204`).
+- `GET /api/notification-preferences` → `[{ category, pushEnabled, locked }]` (§28 kategorilerinin hepsi, `OTHER`
+  hariç; kayıt yoksa `pushEnabled: true`). `locked: true` olan kategori `OPERATIONS`'tır (iptal, saat değişikliği,
+  "binmeyecek", operasyon uyarıları): her zaman açıktır.
+- `PUT /api/notification-preferences` `{ items: [{ category, pushEnabled }] }` → güncel liste. `OPERATIONS` için
+  `pushEnabled: false` → `400`; bilinmeyen kategori → `400`.
+- Gönderim: IN_APP bildirimi gerçekten YENİ yazıldığında (tekrar engellenen kayıtlar hariç) işlem commit
+  olduktan sonra, işlemden bağımsız ve asenkron; alıcının o kategori için `pushEnabled` olması ve aboneliği
+  olması gerekir. Yük `{ id, title, body, category, link }` (adres içermez). TTL: `APPROACH`/`TRIP_STATUS`
+  15 dk, diğerleri 24 saat; `APPROACH`/`TRIP_STATUS`/`ATTENDANCE` yüksek öncelik. Push servisi `404`/`410`
+  dönerse abonelik silinir; diğer hatalar loglanır, ana işlemi etkilemez.
+- Tarayıcı tarafı: `/sw.js` service worker bildirimi gösterir; tıklanınca `link` (yalnız `/` ile başlayan
+  uygulama içi yol) açılır. iPhone'da push yalnız site ana ekrana eklendiğinde (iOS 16.4+) çalışır; bunun için
+  `manifest.webmanifest` (standalone) sunulur.
+
 ## Sözleşme değişiklik günlüğü
 | Tarih | Değişiklik | Gerekçe |
 |---|---|---|
@@ -678,3 +703,4 @@ velinin haritasında yalnız kendi çocuğunun durağı; school* üçlüsü V23:
 | 2026-12-14 | §8 atama panosu: `GET /api/assignments/board`, `POST /api/assignments/bulk`, `POST /api/assignments/bulk-remove` (ADMIN) | Kullanıcı talebi: öğrenciler tek tabloda adresleriyle, aynı mahalledekiler yan yana, toplu seçip manuel (sürükle-bırak) servis ataması; sabah/akşam ayrı; otomatik atama ileriki sprintlere bırakıldı |
 | 2026-12-13 | §5 `ownershipType` (COMPANY/RENTED_WITH_DRIVER) ve `assignedDriverId`/`removeAssignedDriver` (araç sabit şoförü), `/vehicles/mine` sabit araca düşer; §6 `GET/PUT /api/drivers/{id}/vehicles` | Kullanıcı talebi: Araçlar ve Şoförler ekranlarından araç–şoför ataması. Şirket aracında bir şoför birden çok araçta çalışabilir; şoförüyle kiralanan aracın şoförü tektir (yalnız o araçta), seferde gerekirse yedek yazılabilir. V21 migration (`vehicle.ownership_type`, `vehicle.assigned_driver_id`) |
 | 2026-12-20 | §28 bildirim kategorisi/link, `read-all`, sefer/yaklaşma/yoklama/personel/yönetici bildirim olayları (V25) | Kullanıcı talebi: veliye ve şoför/hostes/admine bildirim servisi (Sprint 8) |
+| 2026-12-20 | §29 Web Push (`/api/push/config`, `/api/push/subscriptions`) ve `/api/notification-preferences` (V26) | Kullanıcı talebi: bildirimler telefona da gelsin (Sprint 9) |

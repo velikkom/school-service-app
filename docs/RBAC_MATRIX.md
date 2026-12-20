@@ -78,6 +78,7 @@ Durum kodları: ✅ izinli (tam) · 🟡 izinli (sadece kendi/atanmış kapsam) 
 | /api/students/{id}/statement (ekstre) | ✅ | ❌ | ❌ | 🟡 (kendi çocuğu) | ❌ |
 | GET /api/payments/{id}/receipt, GET /api/students/{id}/statement/document (makbuz/ekstre indirme) | ✅ | ❌ | ❌ | 🟡 (kendi çocuğu) | ❌ |
 | /api/notifications/** | ✅ (gönderim+liste) | 🟡 (kendine gelen) | 🟡 (kendine gelen) | 🟡 (kendine gelen) | 🟡 (kendine gelen) |
+| /api/push/**, /api/notification-preferences | 🟡 (kendi) | 🟡 (kendi) | 🟡 (kendi) | 🟡 (kendi) | 🟡 (kendi) |
 | /api/tracking/** (konum gönder/oku) | ✅ (salt izleme) | 🟡 (kendi atanmış aktif sefer - gönder+oku) | 🟡 (kendi atanmış aktif sefer - sadece oku) | 🟡 (çocuğunun aktif seferi - sadece oku) | 🟡 (kendi aktif seferi - sadece oku) |
 | /api/reports/** (operasyon/finans raporları) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | /api/settings/** (kurum ayarları) | ✅ | ❌ | ❌ | ❌ | ❌ |
