@@ -19,3 +19,9 @@
   font-size: var(--fs-xl);
   font-weight: 800;
 }
+
+.settingsLink {
+  gap: 8px;
+  min-height: var(--tap);
+  text-decoration: none;
+}

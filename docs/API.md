@@ -664,6 +664,12 @@ Tüm roller, yalnız kendi kayıtları. Uygulama içi zil (§15, §28) değişme
   `endpoint` benzersizdir; başka kullanıcıya kayıtlıysa mevcut kullanıcıya taşınır (aynı tarayıcıda hesap
   değişimi). `endpoint` yalnız `https://`; alanlar boş olamaz (`400`). Kullanıcı başına en çok 10 abonelik (en
   eskisi silinir).
+  Yanıt `{ id, endpoint, userAgent, createdAt }` (anahtarlar dönmez). Doğrulama: `endpoint` ≤ 2048 karakter,
+  https, port yok ya da 443, IP/`localhost` değil ve izinli push servislerinden biri (varsayılan tam host:
+  `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com`; alt alan son eki:
+  `notify.windows.com`, `push.apple.com`; `PUSH_ALLOWED_ENDPOINT_HOSTS` / `PUSH_ALLOWED_ENDPOINT_HOST_SUFFIXES`
+  ile değişir; liste boşsa her şey reddedilir). `p256dh` 65 baytlık sıkıştırılmamış P-256 noktası, `auth` 16 bayt
+  (base64url); aksi `400`. Gönderimde host yeniden denetlenir, yönlendirme izlenmez (SSRF koruması).
 - `DELETE /api/push/subscriptions?endpoint=...` → `204` (yalnız kendi aboneliği; yoksa da `204`).
 - `GET /api/notification-preferences` → `[{ category, pushEnabled, locked }]` (§28 kategorilerinin hepsi, `OTHER`
   hariç; kayıt yoksa `pushEnabled: true`). `locked: true` olan kategori `OPERATIONS`'tır (iptal, saat değişikliği,
@@ -674,7 +680,8 @@ Tüm roller, yalnız kendi kayıtları. Uygulama içi zil (§15, §28) değişme
   olduktan sonra, işlemden bağımsız ve asenkron; alıcının o kategori için `pushEnabled` olması ve aboneliği
   olması gerekir. Yük `{ id, title, body, category, link }` (adres içermez). TTL: `APPROACH`/`TRIP_STATUS`
   15 dk, diğerleri 24 saat; `APPROACH`/`TRIP_STATUS`/`ATTENDANCE` yüksek öncelik. Push servisi `404`/`410`
-  dönerse abonelik silinir; diğer hatalar loglanır, ana işlemi etkilemez.
+  dönerse abonelik silinir; diğer hatalar loglanır (`failure_count`), ana işlemi etkilemez. `OTHER` kategorisi
+  ayarlanamaz (PUT'ta `400`) ve her zaman gönderilir.
 - Tarayıcı tarafı: `/sw.js` service worker bildirimi gösterir; tıklanınca `link` (yalnız `/` ile başlayan
   uygulama içi yol) açılır. iPhone'da push yalnız site ana ekrana eklendiğinde (iOS 16.4+) çalışır; bunun için
   `manifest.webmanifest` (standalone) sunulur.

@@ -1,0 +1,108 @@
+@use "tokens" as *;
+
+.deviceRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.deviceLabel {
+  font-weight: 700;
+}
+
+.deviceDesc {
+  margin: 0;
+}
+
+.prefList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prefRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.prefIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-md);
+}
+
+.prefText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.prefLabel {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.prefNote {
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+
+  i {
+    font-size: 0.8em;
+  }
+}
+
+.tone-brand {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+.tone-info {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.tone-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.tone-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.tone-notice {
+  background: var(--notice-bg);
+  color: var(--notice);
+}
+
+.tone-muted {
+  background: var(--surface-sunken);
+  color: var(--ink-2);
+}
+
+.link {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 700;
+  color: var(--brand-strong);
+}

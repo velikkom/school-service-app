@@ -9,6 +9,7 @@ import com.okulservisi.backend.notification.entity.NotificationCategory;
 import com.okulservisi.backend.notification.entity.NotificationChannel;
 import com.okulservisi.backend.notification.repository.NotificationRepository;
 import com.okulservisi.backend.notification.service.NotificationMailService;
+import com.okulservisi.backend.notification.service.InAppNotificationsCreatedEvent;
 import com.okulservisi.backend.notification.service.NotificationService;
 import com.okulservisi.backend.parent.entity.Parent;
 import com.okulservisi.backend.parent.entity.ParentStudentLink;
@@ -18,10 +19,12 @@ import com.okulservisi.backend.student.entity.Student;
 import com.okulservisi.backend.student.repository.StudentRepository;
 import com.okulservisi.backend.user.entity.User;
 import com.okulservisi.backend.user.repository.UserRepository;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -41,6 +44,7 @@ public class NotificationServiceImpl implements NotificationService {
     private final ParentRepository parentRepository;
     private final ParentStudentLinkRepository parentStudentLinkRepository;
     private final NotificationMailService notificationMailService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public Page<Notification> listMine(AuthenticatedUser principal, Pageable pageable) {
@@ -112,16 +116,21 @@ public class NotificationServiceImpl implements NotificationService {
             }
         }
 
+        List<Long> inAppIds = new ArrayList<>(recipientsById.size());
         for (User recipient : recipientsById.values()) {
-            saveNotification(recipient, NotificationChannel.IN_APP, request.title(), request.body());
+            inAppIds.add(saveNotification(recipient, NotificationChannel.IN_APP, request.title(), request.body()).getId());
             saveNotification(recipient, NotificationChannel.EMAIL, request.title(), request.body());
             notificationMailService.sendBroadcastEmail(recipient.getEmail(), request.title(), request.body());
+        }
+        if (!inAppIds.isEmpty()) {
+            // §29: duyuru IN_APP kayıtları commit sonrası Web Push ile de gönderilir (PushNotificationListener).
+            eventPublisher.publishEvent(new InAppNotificationsCreatedEvent(inAppIds));
         }
 
         return recipientsById.size();
     }
 
-    private void saveNotification(User recipient, NotificationChannel channel, String title, String body) {
+    private Notification saveNotification(User recipient, NotificationChannel channel, String title, String body) {
         Notification notification = new Notification();
         notification.setRecipient(recipient);
         notification.setChannel(channel);
@@ -129,7 +138,7 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setBody(body);
         notification.setRead(false);
         notification.setCategory(NotificationCategory.ANNOUNCEMENT);
-        notificationRepository.save(notification);
+        return notificationRepository.save(notification);
     }
 
     private void assertAtLeastOneTarget(NotificationBroadcastRequest request) {

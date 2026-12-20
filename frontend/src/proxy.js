@@ -35,6 +35,8 @@ export function proxy(request) {
   return NextResponse.next();
 }
 
+// Sprint 9: /sw.js ve /manifest.webmanifest oturumsuz da sunulur (manifest çerezsiz çekilir; girişe
+// yönlendirilirse ana ekrana ekleme ve push service worker güncellemesi bozulur).
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)"],
 };

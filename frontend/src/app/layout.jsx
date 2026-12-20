@@ -10,6 +10,17 @@ const plexMono = IBM_Plex_Mono({ subsets: ["latin", "latin-ext"], weight: ["500"
 export const metadata = {
   title: { default: "ServisFlow", template: "%s · ServisFlow" },
   description: "Okul servisi operasyon, yoklama, veli ve finans yönetimi.",
+  // Sprint 9 (API §29): ana ekrana ekleme (iPhone'da push için şart) ve uygulama simgeleri.
+  manifest: "/manifest.webmanifest",
+  applicationName: "ServisFlow",
+  appleWebApp: { capable: true, title: "ServisFlow", statusBarStyle: "default" },
+  icons: {
+    icon: [
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport = {

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="ServisFlow">
+  <rect width="100" height="100" rx="22" fill="#0d6e5b"/>
+  <g fill="#fff">
+    <rect x="29" y="66" width="12" height="14" rx="3"/>
+    <rect x="59" y="66" width="12" height="14" rx="3"/>
+    <path fill-rule="evenodd" d="M32 20h36a8 8 0 0 1 8 8v36a8 8 0 0 1-8 8H32a8 8 0 0 1-8-8V28a8 8 0 0 1 8-8zM33 29a3 3 0 0 0-3 3v15a3 3 0 0 0 3 3h34a3 3 0 0 0 3-3V32a3 3 0 0 0-3-3zM33.5 61a3.5 3.5 0 1 0 0 .01zM66.5 61a3.5 3.5 0 1 0 0 .01zM42.6 24a.75.75 0 0 0 0 1.5h14.8a.75.75 0 0 0 0-1.5z"/>
+  </g>
+</svg>

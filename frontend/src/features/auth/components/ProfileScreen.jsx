@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -136,6 +137,12 @@ export default function ProfileScreen() {
         </div>
         <div className="stack-lg">
           <ChangePasswordCard />
+          <Card title="Bildirimler" subtitle="Anlık bildirimleri bu cihazda açın ve hangi türlerin gönderileceğini seçin.">
+            <Link href="/profil/bildirimler" className={`p-button p-button-outlined ${styles.settingsLink}`}>
+              <i className="pi pi-bell" aria-hidden="true" />
+              Bildirim ayarları
+            </Link>
+          </Card>
           <Card title="Oturum">
             <Button type="button" label="Çıkış yap" icon="pi pi-sign-out" className="p-button-secondary" onClick={logout} />
           </Card>

@@ -299,3 +299,13 @@ Düzeltmelerin özeti: `docs/SECURITY_FIXES.md`.
 6. `/swagger-ui.html` ve `/v3/api-docs` 404 döner.
 7. Yedekleme: veritabanı yedeği ile `DATA_ENCRYPTION_KEY` ayrı yerlerde saklanır.
 
+
+## Web Push (Sprint 9, 2026-12-20)
+- VAPID anahtarları yalnız ortam değişkeninde (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`);
+  `node scripts/generate-vapid-keys.mjs` ile üretilir, kaynak koda/migration'a yazılmaz, loglanmaz. Eksik ya da
+  çift uyumsuzsa push kapalı kalır, uygulama açılır.
+- SSRF: sunucu yalnız izinli push servislerine istek atar (API.md §29 listesi, kapalı-varsayılan); IP literal,
+  `localhost`, 443 dışı port reddedilir; gönderimden önce host yeniden denetlenir, yönlendirme izlenmez,
+  5 sn bağlantı / 10 sn istek zaman aşımı.
+- Push yükü adres içermez; tıklamada yalnız `/` ile başlayan uygulama içi yol açılır (service worker).
+- Çıkışta cihaz aboneliği silinir; aynı endpoint başka hesaba kaydolursa o hesaba taşınır.

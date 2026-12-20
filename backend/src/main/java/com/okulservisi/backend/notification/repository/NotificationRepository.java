@@ -1,6 +1,9 @@
 package com.okulservisi.backend.notification.repository;
 import com.okulservisi.backend.notification.entity.Notification;
 
+import com.okulservisi.backend.notification.entity.NotificationCategory;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -8,6 +11,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
@@ -35,6 +40,41 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     int insertInAppIfAbsent(@Param("recipientId") Long recipientId, @Param("title") String title,
             @Param("body") String body, @Param("eventKey") String eventKey, @Param("category") String category,
             @Param("link") String link);
+
+    /**
+     * 2026-12-20 (§29): {@link #insertInAppIfAbsent(Long, String, String, String, String, String)} ile aynı, ancak
+     * gerçekten eklenen satırın id'sini döndürür (tekrar engellendiyse boş liste) — commit sonrası Web Push
+     * yalnız YENİ bildirimler için tetiklensin diye. Çağıranın yazma işlemine katılır.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = "INSERT INTO notification (recipient_user_id, channel, title, body, is_read, event_key, category, link) "
+            + "VALUES (:recipientId, 'IN_APP', :title, :body, FALSE, :eventKey, :category, :link) "
+            + "ON CONFLICT DO NOTHING RETURNING id",
+            nativeQuery = true)
+    List<Long> insertInAppIfAbsentReturningId(@Param("recipientId") Long recipientId, @Param("title") String title,
+            @Param("body") String body, @Param("eventKey") String eventKey, @Param("category") String category,
+            @Param("link") String link);
+
+    /** §29 push yükü için okunan alanlar. */
+    interface PushNotificationView {
+        Long getId();
+
+        Long getRecipientId();
+
+        NotificationCategory getCategory();
+
+        String getTitle();
+
+        String getBody();
+
+        String getLink();
+    }
+
+    /** §29: verilen id'lerden yalnız IN_APP olanlar (push yükü), id sırasıyla. */
+    @Query("select n.id as id, n.recipient.id as recipientId, n.category as category, n.title as title, "
+            + "n.body as body, n.link as link from Notification n where n.id in :ids "
+            + "and n.channel = com.okulservisi.backend.notification.entity.NotificationChannel.IN_APP order by n.id")
+    List<PushNotificationView> findInAppForPush(@Param("ids") Collection<Long> ids);
 
     /** Eski imza (V25 öncesi): kategori {@code OTHER}, bağlantı yok. */
     default int insertInAppIfAbsent(Long recipientId, String title, String body, String eventKey) {

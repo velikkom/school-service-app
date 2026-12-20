@@ -65,6 +65,17 @@ app:
     from: ${MAIL_FROM:no-reply@okulservisi.local}
     reset-password-base-url: ${RESET_PASSWORD_BASE_URL:http://localhost:3000/sifre-sifirla}
     registration-verification-base-url: ${REGISTRATION_VERIFICATION_BASE_URL:http://localhost:3000/e-posta-dogrula}
+  # docs/API.md §29 Web Push. Anahtarlar `node scripts/generate-vapid-keys.mjs` ile üretilir; biri eksik ya da
+  # geçersizse push kapalıdır (GET /api/push/config → enabled:false), uygulama normal açılır.
+  push:
+    vapid:
+      public-key: ${VAPID_PUBLIC_KEY:}
+      private-key: ${VAPID_PRIVATE_KEY:}
+      subject: ${VAPID_SUBJECT:}
+    # SSRF koruması (fail-closed, PushEndpointPolicy): abonelik endpoint'i https, IP değil, port yok/443 ve host
+    # ya birebir bu listede ya da son ek listesinin bir alt alan adı olmalı. İki liste boşsa abonelik kabul edilmez.
+    allowed-endpoint-hosts: ${PUSH_ALLOWED_ENDPOINT_HOSTS:fcm.googleapis.com,updates.push.services.mozilla.com,web.push.apple.com}
+    allowed-endpoint-host-suffixes: ${PUSH_ALLOWED_ENDPOINT_HOST_SUFFIXES:notify.windows.com,push.apple.com}
   bootstrap-admin:
     email: ${BOOTSTRAP_ADMIN_EMAIL:}
     password: ${BOOTSTRAP_ADMIN_PASSWORD:}

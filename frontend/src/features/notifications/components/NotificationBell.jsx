@@ -107,6 +107,9 @@ export default function NotificationBell({ className, dotClassName }) {
           <Link href="/bildirimler" onClick={close}>
             Tüm bildirimleri gör
           </Link>
+          <Link href="/profil/bildirimler" onClick={close}>
+            <i className="pi pi-cog" aria-hidden="true" /> Ayarlar
+          </Link>
         </div>
       </OverlayPanel>
     </>

@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { authService } from "@/features/auth/service/authService";
 import { authKeys } from "@/features/auth/hooks/keys";
+import { unsubscribeThisDevice } from "@/features/push/lib/pushDevice";
+import { pushService } from "@/features/push/service/pushService";
 import { UNAUTHORIZED_EVENT } from "@/lib/http/client";
 
 const AuthContext = createContext(null);
@@ -71,6 +73,8 @@ export default function AuthProvider({ children }) {
   // akışlar (ör. şifre değişikliği) { to: "/login" } verir. onClick olayı argüman olarak gelirse yok sayılır.
   const logout = useCallback(async (options) => {
     const to = typeof options?.to === "string" ? options.to : "/";
+    // Paylaşılan cihazda bir sonraki hesap öncekinin anlık bildirimlerini almasın (Sprint 9; hata fırlatmaz).
+    await unsubscribeThisDevice({ deleteOnServer: pushService.unsubscribe });
     try {
       await authService.logout();
     } catch {

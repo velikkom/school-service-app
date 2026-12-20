@@ -3,11 +3,14 @@ package com.okulservisi.backend.notification.service;
 import com.okulservisi.backend.notification.entity.NotificationCategory;
 import com.okulservisi.backend.notification.repository.NotificationRepository;
 import com.okulservisi.backend.user.entity.User;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p><b>Tekrar işlenme:</b> her olay deterministik bir {@code eventKey} taşır; aynı alıcıya aynı
  * anahtar ikinci kez yazılmaz ({@code ON CONFLICT DO NOTHING} + kısmi benzersiz indeks).
+ *
+ * <p><b>Anlık bildirim (§29):</b> gerçekten yeni yazılan satırların id'leri {@link InAppNotificationsCreatedEvent}
+ * ile yayınlanır; Web Push gönderimi işlem commit olduktan sonra asenkron yapılır.
  */
 @Service
 @RequiredArgsConstructor
@@ -31,6 +37,7 @@ public class OperationalNotificationService {
     private static final int MAX_LINK = 300;
 
     private final NotificationRepository notificationRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** Eski imza: kategori {@code OTHER}, bağlantı yok. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -62,15 +69,18 @@ public class OperationalNotificationService {
         }
         String safeTitle = title.length() > MAX_TITLE ? title.substring(0, MAX_TITLE) : title;
         String categoryName = (category == null ? NotificationCategory.OTHER : category).name();
-        int inserted = 0;
+        List<Long> insertedIds = new ArrayList<>();
         for (User user : unique.values()) {
             String link = linkFor == null ? null : linkFor.apply(user);
             if (link != null && link.length() > MAX_LINK) {
                 link = null;
             }
-            inserted += notificationRepository.insertInAppIfAbsent(user.getId(), safeTitle, body, eventKey,
-                    categoryName, link);
+            insertedIds.addAll(notificationRepository.insertInAppIfAbsentReturningId(user.getId(), safeTitle, body,
+                    eventKey, categoryName, link));
         }
-        return inserted;
+        if (!insertedIds.isEmpty()) {
+            eventPublisher.publishEvent(new InAppNotificationsCreatedEvent(insertedIds));
+        }
+        return insertedIds.size();
     }
 }
