@@ -10,7 +10,7 @@ main'e alınır.
 | 4 | Okul konumu ve güzergâhın okulu | Bitti (main `4dbaa35`, 2026-12-18) |
 | 5 | Şoför telefonundan gerçek GPS (HTTPS test yayını + sürekli konum gönderimi) | Bitti (main `100599a`, 2026-12-20) |
 | 6 | Yarım kalan landing çalışması (`feat/landing-auth-buttons`) | Bitti (main `cb3c446`, 2026-12-20) |
-| 7 | Otomatik öğrenci ataması (adrese göre güzergâh önerisi) | Devam ediyor |
+| 7 | Otomatik öğrenci ataması (adrese göre güzergâh önerisi) | Bitti (2026-12-20) |
 
 ## Sprint 4 — Okul konumu
 
