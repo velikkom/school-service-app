@@ -308,4 +308,4 @@ Düzeltmelerin özeti: `docs/SECURITY_FIXES.md`.
   `localhost`, 443 dışı port reddedilir; gönderimden önce host yeniden denetlenir, yönlendirme izlenmez,
   5 sn bağlantı / 10 sn istek zaman aşımı.
 - Push yükü adres içermez; tıklamada yalnız `/` ile başlayan uygulama içi yol açılır (service worker).
-- Çıkışta cihaz aboneliği silinir; aynı endpoint başka hesaba kaydolursa o hesaba taşınır.
+- Çıkışta cihaz aboneliği silinir; aynı endpoint başka hesaba yalnız aynı anahtarlarla (aynı tarayıcı) taşınır, aksi 409.

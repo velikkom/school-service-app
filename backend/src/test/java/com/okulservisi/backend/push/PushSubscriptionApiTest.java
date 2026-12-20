@@ -191,12 +191,20 @@ class PushSubscriptionApiTest extends AbstractOperationsTest {
     void subscribe_sameEndpointByAnotherUser_isReassigned_andOldOwnerCannotDeleteIt() {
         User first = user(Role.PARENT);
         User second = user(Role.HOSTESS);
+        User attacker = user(Role.STUDENT);
         String endpoint = PushTestKeys.fcmEndpoint();
-        assertThat(subscribe(first, validBody(endpoint)).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        Map<String, Object> browserBody = validBody(endpoint);
+        assertThat(subscribe(first, browserBody).getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(ownerOf(endpoint)).isEqualTo(first.getId());
 
-        assertThat(subscribe(second, validBody(endpoint)).getStatusCode())
-                .as("var olan endpoint → 200 (taşındı)").isEqualTo(HttpStatus.OK);
+        // Anahtarları bilmeyen başka hesap endpoint'i ele geçiremez (aynı tarayıcı aboneliği değil).
+        assertThat(subscribe(attacker, validBody(endpoint)).getStatusCode())
+                .as("farklı anahtarla başka kullanıcının endpoint'i → 409").isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ownerOf(endpoint)).isEqualTo(first.getId());
+
+        // Aynı tarayıcıda hesap değişimi: aynı endpoint + aynı anahtarlar → taşınır.
+        assertThat(subscribe(second, browserBody).getStatusCode())
+                .as("var olan endpoint, aynı anahtarlar → 200 (taşındı)").isEqualTo(HttpStatus.OK);
         assertThat(ownerOf(endpoint)).isEqualTo(second.getId());
         assertThat(subscriptionRows(first)).isEmpty();
 

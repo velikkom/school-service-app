@@ -22,15 +22,19 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
      * taşınır; anahtarlar yenilenir, hata sayacı sıfırlanır ve {@code created_at} yenilenir (kullanıcı başına
      * 10 sınırında "en eski" = en uzun süredir yeniden kaydedilmemiş abonelik).
      *
-     * @return {@code true} = yeni satır eklendi, {@code false} = var olan satır güncellendi.
+     * @return {@code [true]} = yeni satır, {@code [false]} = güncellendi, boş = endpoint başka kullanıcıda ve
+     *     anahtarlar eşleşmiyor (taşınmaz).
      */
     @Transactional
     @Query(value = "INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, user_agent) "
             + "VALUES (:userId, :endpoint, :p256dh, :auth, :userAgent) "
             + "ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, "
             + "auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent, failure_count = 0, created_at = now() "
+            // Başka kullanıcıya ait endpoint yalnız aynı anahtarlarla (aynı tarayıcı aboneliği) taşınabilir.
+            + "WHERE push_subscription.user_id = EXCLUDED.user_id "
+            + "OR (push_subscription.p256dh = EXCLUDED.p256dh AND push_subscription.auth = EXCLUDED.auth) "
             + "RETURNING (xmax = 0)", nativeQuery = true)
-    boolean upsert(@Param("userId") Long userId, @Param("endpoint") String endpoint, @Param("p256dh") String p256dh,
+    java.util.List<Boolean> upsert(@Param("userId") Long userId, @Param("endpoint") String endpoint, @Param("p256dh") String p256dh,
             @Param("auth") String auth, @Param("userAgent") String userAgent);
 
     /** Kullanıcı başına en yeni {@code keep} abonelik kalır, eskiler silinir. */

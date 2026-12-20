@@ -661,8 +661,8 @@ Tüm roller, yalnız kendi kayıtları. Uygulama içi zil (§15, §28) değişme
 - `GET /api/push/config` → `{ enabled, publicKey }`. Sunucuda `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/
   `VAPID_SUBJECT` yoksa `{ enabled: false, publicKey: null }` ve push gönderilmez (uygulama normal çalışır).
 - `POST /api/push/subscriptions` `{ endpoint, keys: { p256dh, auth }, userAgent? }` → `201` yeni / `200` var olan.
-  `endpoint` benzersizdir; başka kullanıcıya kayıtlıysa mevcut kullanıcıya taşınır (aynı tarayıcıda hesap
-  değişimi). `endpoint` yalnız `https://`; alanlar boş olamaz (`400`). Kullanıcı başına en çok 10 abonelik (en
+  `endpoint` benzersizdir; başka kullanıcıya kayıtlıysa yalnız aynı `p256dh`/`auth` ile (aynı tarayıcı aboneliği,
+  hesap değişimi) mevcut kullanıcıya taşınır, anahtarlar farklıysa `409`. `endpoint` yalnız `https://`; alanlar boş olamaz (`400`). Kullanıcı başına en çok 10 abonelik (en
   eskisi silinir).
   Yanıt `{ id, endpoint, userAgent, createdAt }` (anahtarlar dönmez). Doğrulama: `endpoint` ≤ 2048 karakter,
   https, port yok ya da 443, IP/`localhost` değil ve izinli push servislerinden biri (varsayılan tam host:

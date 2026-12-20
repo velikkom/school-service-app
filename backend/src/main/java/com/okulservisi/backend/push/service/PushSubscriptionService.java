@@ -1,6 +1,7 @@
 package com.okulservisi.backend.push.service;
 
 import com.okulservisi.backend.common.exception.BadRequestException;
+import com.okulservisi.backend.common.exception.ConflictException;
 import com.okulservisi.backend.push.dto.request.PushSubscriptionRequest;
 import com.okulservisi.backend.push.entity.PushSubscription;
 import com.okulservisi.backend.push.repository.PushSubscriptionRepository;
@@ -41,7 +42,11 @@ public class PushSubscriptionService {
             userAgent = userAgent.substring(0, MAX_USER_AGENT);
         }
 
-        boolean created = repository.upsert(userId, endpoint, p256dh, auth, userAgent);
+        java.util.List<Boolean> result = repository.upsert(userId, endpoint, p256dh, auth, userAgent);
+        if (result.isEmpty()) {
+            throw new ConflictException("Bu bildirim aboneliği başka bir hesaba ait.");
+        }
+        boolean created = result.get(0);
         repository.trimToNewest(userId, MAX_PER_USER);
         PushSubscription saved = repository.findByEndpoint(endpoint)
                 .orElseThrow(() -> new IllegalStateException("push subscription vanished after upsert"));
