@@ -11,7 +11,10 @@
 param(
   [int]$Runs = 1,
   [string]$Grep = "",
-  [switch]$SkipBuild
+  [switch]$SkipBuild,
+  # Windows yeniden basladiginda 49152+ araligindan port bloklari rezerve edebiliyor (netsh ... excludedportrange);
+  # 55434 bu yuzden bazen baglanamiyor. Varsayilan dinamik aralik disinda.
+  [int]$DbPort = 15434
 )
 # Yerel komutlarin (docker, psql, npx) stderr ciktisi Windows PowerShell 5.1'de hata kaydina donusmesin diye
 # "Continue"; hatalar cikis kodu ($LASTEXITCODE) ve acik throw ile ele alinir.
@@ -22,7 +25,7 @@ $backend = Join-Path $root "backend"
 $work = Join-Path $root ".e2e"
 New-Item -ItemType Directory -Force $work | Out-Null
 
-$DbPort = 55434; $MailSmtp = 11025; $MailUi = 18025; $BackendPort = 18080; $FrontPort = 3100
+$MailSmtp = 11025; $MailUi = 18025; $BackendPort = 18080; $FrontPort = 3100
 $DbName = "ssp_e2e"; $DbUser = "ssp_e2e"; $DbContainer = "ssp-e2e-postgres"
 $composeFile = Join-Path $root "compose.e2e.yaml"
 
