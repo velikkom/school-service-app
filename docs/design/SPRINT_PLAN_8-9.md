@@ -10,8 +10,8 @@ personele veli bildirimleri, yöneticiye operasyon uyarıları ve telefona anlı
 
 | Sprint | Konu | Durum |
 |---|---|---|
-| 8 | Yeni bildirim olayları + kategori + zil iyileştirmeleri (uygulama içi) | Devam ediyor |
-| 9 | Telefona/tarayıcıya anlık bildirim (Web Push) + kullanıcı bildirim tercihleri | Bekliyor |
+| 8 | Yeni bildirim olayları + kategori + zil iyileştirmeleri (uygulama içi) | Bitti (2026-12-20) |
+| 9 | Telefona/tarayıcıya anlık bildirim (Web Push) + kullanıcı bildirim tercihleri | Devam ediyor |
 
 ## Sprint 8 — Bildirim olayları (uygulama içi)
 
