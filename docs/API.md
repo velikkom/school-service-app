@@ -621,6 +621,33 @@ velinin haritasında yalnız kendi çocuğunun durağı; school* üçlüsü V23:
 
 ---
 
+## 28. Sefer ve operasyon bildirimleri (2026-12-20, Sprint 8, V25)
+
+- `NotificationResponse` genişler: `{ id, recipientUserId, channel, title, body, read, createdAt, category,
+  link }`. `category` ∈ `TRIP_STATUS`, `APPROACH`, `ATTENDANCE`, `OPERATIONS`, `REQUESTS`, `ANNOUNCEMENT`,
+  `REMINDER`, `OTHER` (eski kayıtlar `OTHER`). `link` uygulama içi yol (`/seferler/28`, `/servisim` gibi) veya
+  `null`. Mevcut §21 olayları da uygun kategori/link ile yazılır (iptal/saat/araç/personel → `OPERATIONS`,
+  talepler → `REQUESTS`, duyuru → `ANNOUNCEMENT`).
+- `GET /api/notifications/unread-count` (varsa korunur) ve yeni `POST /api/notifications/read-all` →
+  `{ updated }` (yalnız kendi okunmamışları; idempotent).
+- Yeni olaylar (IN_APP; işlemle aynı transaction; §21 `event_key` ile tekrar etmez):
+
+  | Olay | Alıcı | Kategori | Anahtar |
+  |---|---|---|---|
+  | Sefer başlatıldı | Yolcu listesindeki öğrenciler + aktif velileri | TRIP_STATUS | `trip:{id}:started` |
+  | Araç öğrencinin durağına ≤ 1000 m (MORNING: öğrencinin alınacağı durak, henüz BOARDING yok; EVENING: bırakılacağı durak, henüz DROPOFF yok; durak konumu yoksa olay yok) | O öğrenci + velileri | APPROACH | `trip:{id}:approach:{studentId}` |
+  | Yoklama BOARDING / DROPOFF / ABSENCE kaydı | O öğrenci + velileri | ATTENDANCE | `attendance-event:{id}` |
+  | Veli "servise binmeyecek" bildirdi / geri aldı (§22) | Seferin şoför + hostesi | OPERATIONS | `absence-notice:{id}:created` / `:withdrawn` |
+  | Sefer oluşturuldu (şoför/hostes atanmış) | Atanan şoför/hostes | OPERATIONS | `trip:{id}:created:{userId}` |
+  | Ertesi gün seferleri hatırlatması (her gün 19:00 Europe/Istanbul; ertesi gün PLANNED seferi olan personel; saat sırasıyla özet) | Şoför/hostes | REMINDER | `staff-daily:{userId}:{date}` |
+  | Sefer planlanan başlangıçtan 15 dk sonra hâlâ PLANNED (bugün; 5 dk'da bir kontrol) | Aktif ADMIN'ler + seferin personeli | OPERATIONS | `trip:{id}:late-start` |
+  | IN_PROGRESS seferde son konum 5 dk'dan eski (veya başlangıçtan 5 dk sonra hiç konum yok; 5 dk'da bir kontrol; sefer başına bir kez) | Aktif ADMIN'ler | OPERATIONS | `trip:{id}:gps-lost` |
+  | Yeni hesap kayıt talebi | Aktif ADMIN'ler | REQUESTS | `registration-request:{id}:created` |
+
+- Yaklaşma kontrolü konum yazımında (§16 tekli ve toplu uç) yapılır; toplu uçta yalnız en yeni nokta ve
+  2 dakikadan yeni ise değerlendirilir. Konum yazımı bildirim hatasıyla başarısız olmaz.
+- Metinler Türkçe ve kısa; öğrenci adı ve güzergâh adı içerir, adres içermez.
+
 ## Sözleşme değişiklik günlüğü
 | Tarih | Değişiklik | Gerekçe |
 |---|---|---|
@@ -644,3 +671,4 @@ velinin haritasında yalnız kendi çocuğunun durağı; school* üçlüsü V23:
 | 2026-12-16 | §7 `Route.targetTime`, `Stop.latitude/longitude/note`, `POST /stops/merge`; §9 sefer çakışması saat aralığına göre; §9 roster `stopNote`; §26 `stopLatitude/stopLongitude/stopNote` (V22) | Kullanıcı talebi: servisler sabahçı/akşamcı değil saatle ayrılır (Toplama/Dağıtım); aynı apartman/siteden binenler ortak durak; durağa tarif notu; güzergâh admin/şoför/hostese haritada, veli canlı takipte |
 | 2026-12-14 | §8 atama panosu: `GET /api/assignments/board`, `POST /api/assignments/bulk`, `POST /api/assignments/bulk-remove` (ADMIN) | Kullanıcı talebi: öğrenciler tek tabloda adresleriyle, aynı mahalledekiler yan yana, toplu seçip manuel (sürükle-bırak) servis ataması; sabah/akşam ayrı; otomatik atama ileriki sprintlere bırakıldı |
 | 2026-12-13 | §5 `ownershipType` (COMPANY/RENTED_WITH_DRIVER) ve `assignedDriverId`/`removeAssignedDriver` (araç sabit şoförü), `/vehicles/mine` sabit araca düşer; §6 `GET/PUT /api/drivers/{id}/vehicles` | Kullanıcı talebi: Araçlar ve Şoförler ekranlarından araç–şoför ataması. Şirket aracında bir şoför birden çok araçta çalışabilir; şoförüyle kiralanan aracın şoförü tektir (yalnız o araçta), seferde gerekirse yedek yazılabilir. V21 migration (`vehicle.ownership_type`, `vehicle.assigned_driver_id`) |
+| 2026-12-20 | §28 bildirim kategorisi/link, `read-all`, sefer/yaklaşma/yoklama/personel/yönetici bildirim olayları (V25) | Kullanıcı talebi: veliye ve şoför/hostes/admine bildirim servisi (Sprint 8) |

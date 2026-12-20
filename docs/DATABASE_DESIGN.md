@@ -137,6 +137,9 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
 ## Bildirim / Konum / Ayarlar
 - **notification**(id, recipient_user_id FK, channel CHECK IN ('IN_APP','EMAIL'), title, body, is_read,
   created_at)
+  - V25 (2026-12-20, Sprint 8): `category VARCHAR(30) NOT NULL DEFAULT 'OTHER'` (CHECK: TRIP_STATUS,
+    APPROACH, ATTENDANCE, OPERATIONS, REQUESTS, ANNOUNCEMENT, REMINDER, OTHER), `link VARCHAR(300) NULL`;
+    index `(recipient_user_id, is_read)` okunmamış sayımı için. Bkz. API.md §28.
 - **vehicle_location**(id, trip_id FK, lat, lng, recorded_at timestamptz, created_at)
   - Index(trip_id, recorded_at desc). Saklama: 90 gün — `VehicleLocationRetentionScheduler`
     (günlük 02:30 Europe/Istanbul) `recorded_at`'ı 90 günden eski kayıtları siler.
