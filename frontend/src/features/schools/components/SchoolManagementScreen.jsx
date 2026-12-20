@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import dynamic from "next/dynamic";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "primereact/button";
@@ -24,9 +23,7 @@ import { schoolsService } from "@/features/schools/service/schoolsService";
 import { SCHOOL_INVALIDATE, schoolKeys } from "@/features/schools/hooks/keys";
 import { SCHOOL_DEFAULTS, schoolSchema, schoolToBody, schoolToForm } from "@/features/schools/schemas/schoolSchema";
 import StatusBadge from "@/components/ui/StatusBadge";
-import styles from "../style/schools.module.scss";
-
-const RouteMap = dynamic(() => import("@/components/map/RouteMap"), { ssr: false, loading: () => <ScreenState kind="loading" rows={2} /> });
+import LocationPicker from "@/components/map/LocationPicker";
 
 const hasLocation = (s) => s?.latitude != null && s?.longitude != null;
 import PhoneInput from "@/components/ui/PhoneInput";
@@ -197,64 +194,27 @@ function SchoolForm({ record, editId, onHide }) {
             />
           </Field>
         )}
-        <div className={styles.locationField} role="group" aria-labelledby="school-location-label">
-          <span id="school-location-label" className={styles.locationLabel}>
-            Okulun konumu
-          </span>
-          <SchoolLocationPicker
-            latitude={latitude}
-            longitude={longitude}
-            name={name}
-            fitKey={`school-${editId ?? "new"}`}
-            onChange={(lat, lng) => {
-              // İkisi birlikte yazılıp birlikte doğrulanır; tek tek doğrulamak "birlikte olmalı" hatasını enlem
-              // alanında asılı bırakıyordu (boylam henüz yazılmamışken çalışan doğrulamadan).
-              setValue("latitude", lat, { shouldDirty: true });
-              setValue("longitude", lng, { shouldDirty: true });
-              trigger(["latitude", "longitude"]);
-            }}
-          />
-          {errors.latitude?.message ? (
-            <span className={styles.error} role="alert">
-              {errors.latitude.message}
-            </span>
-          ) : (
-            <span className={styles.help}>
-              Haritaya tıklayarak okulu işaretleyin, iğneyi sürükleyerek düzeltin. Toplama güzergâhları okulda biter, Dağıtım okuldan başlar.
-            </span>
-          )}
-        </div>
+        <LocationPicker
+          label="Okulun konumu"
+          labelId="school-location-label"
+          ariaLabel="Okulun konumu"
+          pin="school"
+          pinName={name}
+          latitude={latitude}
+          longitude={longitude}
+          fitKey={`school-${editId ?? "new"}`}
+          emptyText="Konum işaretlenmedi — haritada okulun yerine tıklayın."
+          error={errors.latitude?.message}
+          help="Haritaya tıklayarak okulu işaretleyin, iğneyi sürükleyerek düzeltin. Toplama güzergâhları okulda biter, Dağıtım okuldan başlar."
+          onChange={(lat, lng) => {
+            // İkisi birlikte yazılıp birlikte doğrulanır; tek tek doğrulamak "birlikte olmalı" hatasını enlem
+            // alanında asılı bırakıyordu (boylam henüz yazılmamışken çalışan doğrulamadan).
+            setValue("latitude", lat, { shouldDirty: true });
+            setValue("longitude", lng, { shouldDirty: true });
+            trigger(["latitude", "longitude"]);
+          }}
+        />
       </FormGrid>
     </AppDialog>
-  );
-}
-
-/** Okul konumu seçici (V23): tıkla = iğne koy, sürükle = düzelt, "Konumu temizle". Enlem/boylam salt-okunur gösterilir. */
-function SchoolLocationPicker({ latitude, longitude, name, fitKey, onChange }) {
-  const located = latitude != null && longitude != null;
-  const school = located ? { lat: latitude, lng: longitude, name: name || "Okul" } : null;
-  return (
-    <div className="stack">
-      <RouteMap
-        school={school}
-        onMapClick={(lat, lng) => onChange(lat, lng)}
-        onSchoolDrag={(lat, lng) => onChange(lat, lng)}
-        height={280}
-        fitKey={fitKey}
-        ariaLabel="Okulun konumu"
-      />
-      <div className={styles.coords}>
-        <span className="text-sm" aria-live="polite">
-          {located ? (
-            <>
-              <i className="pi pi-map-marker" aria-hidden="true" /> Enlem <b className="mono">{latitude}</b> · Boylam <b className="mono">{longitude}</b>
-            </>
-          ) : (
-            <span className="muted">Konum işaretlenmedi — haritada okulun yerine tıklayın.</span>
-          )}
-        </span>
-        {located && <Button type="button" label="Konumu temizle" icon="pi pi-times" size="small" text severity="secondary" onClick={() => onChange(null, null)} />}
-      </div>
-    </div>
   );
 }

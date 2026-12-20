@@ -91,6 +91,13 @@ public interface StudentRouteAssignmentRepository extends JpaRepository<StudentR
     List<StudentRouteAssignment> findActiveByDirectionOnDate(@Param("direction") RouteDirection direction,
             @Param("date") LocalDate date);
 
+    /** V24 otomatik atama önerisi: bir yönde verilen tarihte aktif tüm atamalar (öğrenci adresi ve güzergâh ile). */
+    @Query("select a from StudentRouteAssignment a join fetch a.student join fetch a.route "
+            + "where a.direction = :direction and a.validFrom <= :date "
+            + "and coalesce(a.validTo, {d '9999-12-31'}) >= :date")
+    List<StudentRouteAssignment> findActiveWithStudentByDirectionOnDate(@Param("direction") RouteDirection direction,
+            @Param("date") LocalDate date);
+
     /** V22 durak birleştirme: verilen duraklardaki tüm atamaları hedef durağa taşır. */
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("update StudentRouteAssignment a set a.stop = :target where a.stop.id in :stopIds")

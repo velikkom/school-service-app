@@ -27,5 +27,8 @@ public record StudentResponse(
         String city,
         String district,
         String neighborhood,
-        String addressLine) {
+        String addressLine,
+        /* V24: Double (global BigDecimal serileştiricisi parasal 2 hane biçimler; bkz. SchoolResponse). */
+        Double latitude,
+        Double longitude) {
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "primereact/button";
 import { InputText } from "primereact/inputtext";
@@ -12,6 +12,7 @@ import ScreenState from "@/components/feedback/ScreenState";
 import { toastSuccess } from "@/components/feedback/feedback";
 import Field, { FormGrid } from "@/components/ui/Field";
 import Notice from "@/components/ui/Notice";
+import LocationPicker from "@/components/map/LocationPicker";
 import ManagementList, { ActiveBadge, MainCell } from "@/components/data/ManagementList";
 import RecordGate from "@/components/data/RecordGate";
 import { ActiveFilter, SearchFilter, SelectFilter } from "@/components/data/ListFilters";
@@ -128,14 +129,19 @@ export function StudentForm({ record, editId, onHide }) {
     control,
     handleSubmit,
     setError,
+    setValue,
+    trigger,
     formState: { errors },
   } = useForm({ resolver: zodResolver(studentSchema), defaultValues: studentToForm(record) });
+  const [latitude, longitude, fullName, schoolId] = useWatch({ control, name: ["latitude", "longitude", "fullName", "schoolId"] });
+  const school = schools.items.find((s) => String(s.id) === String(schoolId));
+  const schoolPoint = school?.latitude != null && school?.longitude != null ? { lat: school.latitude, lng: school.longitude, name: school.name } : null;
   const save = useEntityMutation((body) => (isEdit ? studentsService.update(editId, body) : studentsService.create(body)), STUDENT_INVALIDATE);
 
   const onSubmit = handleSubmit(async (v) => {
     setServerError(null);
     try {
-      await save.mutateAsync(studentToBody(v));
+      await save.mutateAsync(studentToBody(v, isEdit ? record : null));
       toastSuccess(isEdit ? "Öğrenci güncellendi" : "Öğrenci eklendi");
       onHide();
     } catch (err) {
@@ -200,6 +206,26 @@ export function StudentForm({ record, editId, onHide }) {
         <Field label="İl" error={errors.city?.message}>
           <InputText {...register("city")} />
         </Field>
+        <LocationPicker
+          label="Evin konumu"
+          labelId="student-location-label"
+          ariaLabel="Evin konumu"
+          pin="home"
+          pinName={fullName ? `${fullName} — ev` : "Ev"}
+          reference={schoolPoint}
+          latitude={latitude}
+          longitude={longitude}
+          fitKey={`student-${editId ?? "new"}-${schoolPoint ? schoolId : "none"}`}
+          emptyText="Konum işaretlenmedi — haritada evin yerine tıklayın."
+          error={errors.latitude?.message}
+          help="İsteğe bağlı. Haritaya tıklayarak evi işaretleyin, iğneyi sürükleyerek düzeltin. Konum girilirse otomatik atama önerisi en yakın durağa göre, girilmezse mahalleye göre yapılır."
+          onChange={(lat, lng) => {
+            // Okul formundaki gibi: ikisi birlikte yazılır ve birlikte doğrulanır.
+            setValue("latitude", lat, { shouldDirty: true });
+            setValue("longitude", lng, { shouldDirty: true });
+            trigger(["latitude", "longitude"]);
+          }}
+        />
       </FormGrid>
     </AppDialog>
   );

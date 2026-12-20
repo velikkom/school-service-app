@@ -16,6 +16,8 @@ public record AssignmentBoardRow(
         String neighborhood,
         String addressLine,
         boolean hasAddress,
+        /* V24: öğrencinin ev konumu girilmiş mi. */
+        boolean hasLocation,
         Long assignmentId,
         Long routeId,
         String routeName,

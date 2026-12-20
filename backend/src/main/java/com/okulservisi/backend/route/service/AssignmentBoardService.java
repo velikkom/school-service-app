@@ -69,7 +69,7 @@ public class AssignmentBoardService {
     private AssignmentBoardRow toRow(Student s, StudentRouteAssignment a) {
         String school = s.getSchool() != null ? s.getSchool().getName() : s.getSchoolName();
         return new AssignmentBoardRow(s.getId(), s.getFullName(), school, s.getGrade(), s.getCity(), s.getDistrict(),
-                s.getNeighborhood(), s.getAddressLine(), HomeStopService.hasAddress(s),
+                s.getNeighborhood(), s.getAddressLine(), HomeStopService.hasAddress(s), s.hasLocation(),
                 a == null ? null : a.getId(),
                 a == null ? null : a.getRoute().getId(),
                 a == null ? null : a.getRoute().getName(),

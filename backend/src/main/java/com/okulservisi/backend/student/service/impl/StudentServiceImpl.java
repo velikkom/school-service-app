@@ -22,6 +22,7 @@ import com.okulservisi.backend.common.service.AuditLogService;
 import com.okulservisi.backend.user.entity.Role;
 import com.okulservisi.backend.user.entity.User;
 import com.okulservisi.backend.user.repository.UserRepository;
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -88,8 +89,14 @@ public class StudentServiceImpl implements StudentService {
         student.setDistrict(request.district());
         student.setNeighborhood(request.neighborhood());
         student.setAddressLine(request.addressLine());
+        boolean locationWritten = applyLocation(student, request.latitude(), request.longitude(), false);
         student.setActive(true);
-        return studentRepository.save(student);
+        Student saved = studentRepository.save(student);
+        // V24: aynı adresteki (kardeş) konumsuz ev durakları bu konumu alır.
+        if (locationWritten) {
+            homeStopService.copyLocationToHomeStops(saved);
+        }
+        return saved;
     }
 
     @Override
@@ -111,12 +118,43 @@ public class StudentServiceImpl implements StudentService {
         if (request.schoolId() != null) {
             applySchool(student, request.schoolId());
         }
+        boolean locationWritten = applyLocation(student, request.latitude(), request.longitude(),
+                Boolean.TRUE.equals(request.clearLocation()));
         Student saved = studentRepository.saveAndFlush(student);
-        // V20: adres değiştiyse öğrenci, güncel ev durağı atamalarında yeni adresin durağına taşınır.
+        // V20: adres değiştiyse öğrenci, güncel ev durağı atamalarında yeni adresin durağına taşınır
+        // (yeni oluşan ev durağı V24'te öğrencinin konumunu alır).
         if (HomeStopService.hasAddress(saved) && !HomeStopService.addressKey(saved).equals(previousAddressKey)) {
             homeStopService.relocate(saved);
         }
+        // V24: konum yazıldıysa öğrencinin konumsuz ev durakları bu konumu alır (elle konumlanmışlara dokunulmaz).
+        if (locationWritten) {
+            homeStopService.copyLocationToHomeStops(saved);
+        }
         return saved;
+    }
+
+    /**
+     * V24 — okul (SchoolServiceImpl) ve durak (StopServiceImpl) konumuyla aynı kural ve mesajlar.
+     * Döner: yeni bir konum yazıldı mı (temizleme ve dokunulmama {@code false}).
+     */
+    private static boolean applyLocation(Student student, BigDecimal lat, BigDecimal lng, boolean clear) {
+        if (clear) {
+            if (lat != null || lng != null) {
+                throw new BadRequestException("clearLocation ile enlem/boylam birlikte gönderilemez.");
+            }
+            student.setLatitude(null);
+            student.setLongitude(null);
+            return false;
+        }
+        if ((lat == null) != (lng == null)) {
+            throw new BadRequestException("Enlem ve boylam birlikte gönderilmelidir.");
+        }
+        if (lat == null) {
+            return false;
+        }
+        student.setLatitude(lat);
+        student.setLongitude(lng);
+        return true;
     }
 
     private void applySchool(Student student, Long schoolId) {

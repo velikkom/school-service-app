@@ -95,4 +95,14 @@ public interface TripRepository extends JpaRepository<Trip, Long>, JpaSpecificat
     /** V22 çakışma denetimi: o günün iptal edilmemiş seferleri (araç/şoför/hostes/güzergâh ile). */
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"vehicle", "driver", "hostess", "route"})
     List<Trip> findByBusinessDateAndStatusNot(LocalDate businessDate, TripStatus status);
+
+    /**
+     * V24 otomatik atama önerisi: her güzergâhın EN SON seferindeki (businessDate DESC, eşitlikte id DESC; durum
+     * fark etmez) aracın kapasitesi. Satır: {@code [routeId (Long), capacity (Integer)]}; seferi olmayan güzergâh
+     * satır üretmez.
+     */
+    @Query("select t.route.id, v.capacity from Trip t join t.vehicle v where t.route.id in :routeIds "
+            + "and not exists (select t2.id from Trip t2 where t2.route = t.route "
+            + "and (t2.businessDate > t.businessDate or (t2.businessDate = t.businessDate and t2.id > t.id)))")
+    List<Object[]> findLatestVehicleCapacityByRouteIds(@Param("routeIds") java.util.Collection<Long> routeIds);
 }

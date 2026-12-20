@@ -17,13 +17,21 @@ public interface StudentMapper {
     @Mapping(target = "userId", expression = "java(student.getUser() == null ? null : student.getUser().getId())")
     @Mapping(target = "isActive", source = "active")
     @Mapping(target = "schoolId", source = "school.id")
+    @Mapping(target = "latitude", expression = "java(StudentMapper.toDouble(student.getLatitude()))")
+    @Mapping(target = "longitude", expression = "java(StudentMapper.toDouble(student.getLongitude()))")
     StudentResponse toResponse(Student student);
+
+    static Double toDouble(java.math.BigDecimal v) {
+        return v == null ? null : v.doubleValue();
+    }
 
     /** Kısmi güncelleme: null alanlar dokunulmadan bırakılır (bkz. StudentService.update). {@code
      * school}/{@code schoolName} FK çözümlemesi gerektirdiği için burada DEĞİL, StudentService'teki
-     * {@code applySchool}'da elle işlenir. */
+     * {@code applySchool}'da elle işlenir. Konum (V24) da çift/temizleme kuralı nedeniyle serviste elle uygulanır. */
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "school", ignore = true)
     @Mapping(target = "schoolName", ignore = true)
+    @Mapping(target = "latitude", ignore = true)
+    @Mapping(target = "longitude", ignore = true)
     void updateFromRequest(@MappingTarget Student student, StudentUpdateRequest request);
 }

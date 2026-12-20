@@ -70,7 +70,30 @@ public class HomeStopService {
         stop.setName(truncate(shortName(student), NAME_MAX));
         stop.setSequenceNo(last == null ? 1 : last.getSequenceNo() + 1);
         stop.setPlannedTime(suggestTime(route, last));
+        if (student.hasLocation()) {
+            // V24: öğrencinin ev konumu durağın haritadaki yeri olur.
+            stop.setLatitude(student.getLatitude());
+            stop.setLongitude(student.getLongitude());
+        }
         return stopRepository.saveAndFlush(stop);
+    }
+
+    /**
+     * V24: öğrencinin adresine ait (tüm güzergâhlardaki) konumsuz ev duraklarına öğrencinin konumunu yazar.
+     * Konumu olan (elle girilmiş ya da daha önce kopyalanmış) duraklara dokunulmaz. Döner: güncellenen durak sayısı.
+     */
+    @Transactional
+    public int copyLocationToHomeStops(Student student) {
+        if (!student.hasLocation() || !hasAddress(student)) {
+            return 0;
+        }
+        List<Stop> stops = stopRepository.findByKindAndAddressKeyAndLatitudeIsNull(StopKind.HOME, addressKey(student));
+        for (Stop stop : stops) {
+            stop.setLatitude(student.getLatitude());
+            stop.setLongitude(student.getLongitude());
+        }
+        stopRepository.saveAllAndFlush(stops);
+        return stops.size();
     }
 
     /**

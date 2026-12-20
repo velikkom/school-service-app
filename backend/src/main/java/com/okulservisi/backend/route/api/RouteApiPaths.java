@@ -26,4 +26,6 @@ public final class RouteApiPaths {
     public static final String ASSIGNMENT_BOARD = "/board";
     public static final String ASSIGNMENT_BULK = "/bulk";
     public static final String ASSIGNMENT_BULK_REMOVE = "/bulk-remove";
+    /** V24 (Sprint 7): otomatik atama önerisi (yalnız okur). */
+    public static final String ASSIGNMENT_SUGGESTIONS = "/suggestions";
 }

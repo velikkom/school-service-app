@@ -11,4 +11,6 @@ export const assignmentsService = {
   board: (params) => http.get(`/assignments/board${qs(params)}`),
   bulk: (body) => http.post("/assignments/bulk", body),
   bulkRemove: (body) => http.post("/assignments/bulk-remove", body),
+  /** 2026-12-20 (V24, Sprint 7): atanmamış öğrenciler için güzergâh önerisi (yalnız okur). `{ direction, date }`. */
+  suggestions: (params) => http.get(`/assignments/suggestions${qs(params)}`),
 };

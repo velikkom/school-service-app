@@ -298,8 +298,11 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
     `basis = "NEIGHBORHOOD"`: güzergâhta aynı il/ilçe/mahalleden aktif atanmış öğrenci sayısı
     (`sameNeighborhoodCount` > 0 şart), ikinci ölçüt aynı ilçe. Sıralama: DISTANCE adayları mesafeye göre önce,
     sonra NEIGHBORHOOD adayları sayıya göre; eşitlikte düşük `load`.
-  - Aday yoksa `best: null` ve `note`: "Adres yok", "Konum yok ve mahallede atanmış öğrenci yok", "Uygun
-    güzergâh yok (okul/kapasite)" gibi kısa Türkçe açıklama.
+  - Aday yoksa `best: null` ve `note`: "Adres yok", "Bu yönde aktif güzergâh yok", "Uygun güzergâh yok
+    (okul/kapasite)", "Konum yok ve mahallede atanmış öğrenci yok", "3 km içinde durak yok ve mahallede atanmış
+    öğrenci yok". Konumlu öğrencide konumlu durağı olan güzergâh yalnız mesafeyle değerlendirilir (3 km'den
+    uzaksa mahalleye düşülmez). "En son sefer" durumu ne olursa olsun en son tarihli seferdir. Okul filtresi
+    yalnız `schoolId` ile yapılır (serbest metin okul adı olan öğrenci filtrelenmez).
   - Öneri listesi `best` dolu olanlar önce, sonra il › ilçe › mahalle › ad (tr-TR).
 - Aynı öğrenci + aynı yön + çakışan tarih aralığında birden fazla **aktif** atama yasak (overlap kontrolü).
 - ADMIN CRUD; PARENT/STUDENT salt-okunur kendi kapsamında.

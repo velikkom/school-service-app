@@ -101,6 +101,18 @@ public class Student extends BaseAuditable implements BlindIndexed {
     @Column(name = "address_line")
     private String addressLine;
 
+    /** V24: evin haritadaki yeri (ikisi birlikte ya da ikisi de {@code null}; DB CHECK'li). */
+    @Column(name = "latitude", precision = 9, scale = 6)
+    private java.math.BigDecimal latitude;
+
+    @Column(name = "longitude", precision = 9, scale = 6)
+    private java.math.BigDecimal longitude;
+
+    /** V24: konum girilmiş mi. */
+    public boolean hasLocation() {
+        return latitude != null && longitude != null;
+    }
+
     @Override
     public boolean isTcNoIndexSuppressed() {
         return tcConflict;

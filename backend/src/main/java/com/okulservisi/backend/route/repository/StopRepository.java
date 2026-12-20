@@ -29,6 +29,14 @@ public interface StopRepository extends JpaRepository<Stop, Long> {
     /** V20: yeni ev durağı sona eklenir; saat önerisi için güzergâhın son durağı. */
     Optional<Stop> findFirstByRouteIdOrderBySequenceNoDesc(Long routeId);
 
+    /** V24: bir adrese ait konumsuz ev durakları (tüm güzergâhlarda) — öğrenci konumu bunlara kopyalanır. */
+    List<Stop> findByKindAndAddressKeyAndLatitudeIsNull(StopKind kind, String addressKey);
+
+    /** V24 otomatik atama önerisi: verilen güzergâhların KONUMLU durakları (güzergâh ile). */
+    @Query("select s from Stop s join fetch s.route r where r.id in :routeIds and s.latitude is not null "
+            + "and s.longitude is not null order by r.id asc, s.sequenceNo asc")
+    List<Stop> findLocatedByRouteIds(@Param("routeIds") java.util.Collection<Long> routeIds);
+
     @Query("select s from Stop s join fetch s.route where s.id = :id")
     Optional<Stop> findWithRouteById(@Param("id") Long id);
 }

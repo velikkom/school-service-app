@@ -20,4 +20,8 @@ public interface RouteRepository extends JpaRepository<Route, Long>, JpaSpecific
     @Override
     @EntityGraph(attributePaths = "school")
     Page<Route> findAll(Specification<Route> spec, Pageable pageable);
+
+    /** V24 otomatik atama önerisi: bir yöndeki aktif güzergâhlar (okul ile). */
+    @EntityGraph(attributePaths = "school")
+    java.util.List<Route> findByActiveTrueAndDirectionOrderByNameAsc(com.okulservisi.backend.route.entity.RouteDirection direction);
 }

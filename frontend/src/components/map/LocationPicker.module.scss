@@ -1,5 +1,19 @@
 @use "tokens" as *;
 
+.field {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
 .coords {
   display: flex;
   flex-wrap: wrap;
@@ -8,20 +22,6 @@
   gap: var(--s2);
   min-height: var(--tap, 40px);
   overflow-wrap: anywhere;
-}
-
-.locationField {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.locationLabel {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink-2);
 }
 
 .help {

@@ -40,6 +40,7 @@ public class AssignmentController {
     private final AssignmentService assignmentService;
     private final AssignmentMapper assignmentMapper;
     private final com.okulservisi.backend.route.service.AssignmentBoardService boardService;
+    private final com.okulservisi.backend.route.service.AssignmentSuggestionService suggestionService;
 
     /** 2026-12-14 atama panosu: tüm aktif öğrenciler, adres ve bu yön+tarihteki güzergâhları (mahalleye göre sıralı). */
     @GetMapping(RouteApiPaths.ASSIGNMENT_BOARD)
@@ -48,6 +49,16 @@ public class AssignmentController {
             @RequestParam RouteDirection direction,
             @RequestParam(required = false) java.time.LocalDate date) {
         return boardService.board(direction, date != null ? date : java.time.LocalDate.now(java.time.ZoneId.of("Europe/Istanbul")));
+    }
+
+    /** V24 (Sprint 7): o yön+tarihte ataması olmayan aktif öğrencilere güzergâh önerisi (veri yazmaz). */
+    @GetMapping(RouteApiPaths.ASSIGNMENT_SUGGESTIONS)
+    @AdminOnly
+    public java.util.List<com.okulservisi.backend.route.dto.response.AssignmentSuggestionRow> suggestions(
+            @RequestParam RouteDirection direction,
+            @RequestParam(required = false) java.time.LocalDate date) {
+        return suggestionService.suggestions(direction,
+                date != null ? date : java.time.LocalDate.now(java.time.ZoneId.of("Europe/Istanbul")));
     }
 
     @PostMapping(RouteApiPaths.ASSIGNMENT_BULK)

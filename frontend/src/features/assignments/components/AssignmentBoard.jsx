@@ -19,7 +19,9 @@ import { todayISO } from "@/lib/formatting/date";
 import { optionsOf } from "@/lib/formatting/labels";
 import { assignmentsService } from "@/features/assignments/service/assignmentsService";
 import { routesService } from "@/features/routes/service/routesService";
-import { ASSIGNMENT_INVALIDATE } from "@/features/assignments/hooks/keys";
+import { ASSIGNMENT_INVALIDATE, assignmentKeys } from "@/features/assignments/hooks/keys";
+import { NO_LOCATION_HINT } from "@/features/assignments/hooks/suggestionModel";
+import SuggestionDialog from "./SuggestionDialog";
 import styles from "../style/board.module.scss";
 
 const DIRECTION_OPTIONS = optionsOf("direction");
@@ -45,9 +47,10 @@ export default function AssignmentBoard() {
   const [target, setTarget] = useState("");
   const [result, setResult] = useState(null);
   const [dragOver, setDragOver] = useState(null);
+  const [suggestOpen, setSuggestOpen] = useState(false);
 
   const board = useQuery({
-    queryKey: ["assignments", "board", direction, date],
+    queryKey: assignmentKeys.board(direction, date),
     queryFn: () => assignmentsService.board({ direction, date }),
     enabled: Boolean(date),
   });
@@ -176,6 +179,14 @@ export default function AssignmentBoard() {
             <Checkbox inputId="only-unassigned" checked={onlyUnassigned} onChange={(e) => setOnlyUnassigned(Boolean(e.checked))} />
             <span>Sadece servisi olmayanlar</span>
           </label>
+          <Button
+            label="Otomatik öner"
+            icon="pi pi-sparkles"
+            outlined
+            onClick={() => setSuggestOpen(true)}
+            disabled={!date}
+            aria-label={`Otomatik öner: ${direction === "MORNING" ? "Toplama" : "Dağıtım"}, seçili tarih`}
+          />
         </div>
 
         <div className={[styles.selectionBar, selected.length ? styles.active : ""].join(" ")} aria-live="polite">
@@ -270,7 +281,24 @@ export default function AssignmentBoard() {
                 </div>
               )}
             />
-            <Column header="Adres" body={(r) => (r.hasAddress ? r.addressLine : <span className={styles.noAddress}>Adres yok — öğrenci kaydından girin</span>)} />
+            <Column
+              header="Adres"
+              body={(r) =>
+                r.hasAddress ? (
+                  <span className={styles.address}>
+                    {r.addressLine}
+                    {!r.hasLocation && (
+                      <span className={styles.noLocation} title={NO_LOCATION_HINT}>
+                        <i className="pi pi-map-marker" aria-hidden="true" /> Konum yok
+                        <span className="sr-only">: {NO_LOCATION_HINT}</span>
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className={styles.noAddress}>Adres yok — öğrenci kaydından girin</span>
+                )
+              }
+            />
             <Column
               header="Servis"
               body={(r) =>
@@ -319,6 +347,7 @@ export default function AssignmentBoard() {
           );
         })}
       </aside>
+      <SuggestionDialog visible={suggestOpen} onHide={() => setSuggestOpen(false)} direction={direction} date={date} />
     </div>
   );
 }
