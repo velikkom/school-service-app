@@ -9,6 +9,7 @@ import com.okulservisi.backend.notification.service.OperationalNotificationServi
 import com.okulservisi.backend.route.entity.RouteDirection;
 import com.okulservisi.backend.route.entity.Stop;
 import com.okulservisi.backend.route.entity.StudentRouteAssignment;
+import com.okulservisi.backend.route.repository.StopRepository;
 import com.okulservisi.backend.route.repository.StudentRouteAssignmentRepository;
 import com.okulservisi.backend.route.service.AssignmentSuggester;
 import com.okulservisi.backend.student.entity.Student;
@@ -16,7 +17,10 @@ import com.okulservisi.backend.trip.entity.Trip;
 import com.okulservisi.backend.trip.entity.TripStatus;
 import com.okulservisi.backend.trip.policy.TripAudienceResolver;
 import com.okulservisi.backend.trip.repository.TripRepository;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -24,24 +28,30 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * docs/API.md §28 "Araç öğrencinin durağına ≤ 1000 m" olayı. Konum yazımından ayrı bir transaction'da
+ * docs/API.md §28 yaklaşma olayı: araç (a) öğrencinin durağından bir önceki durağa (güzergâh sırası,
+ * {@code Stop.sequenceNo}) ≤ 100 m VEYA (b) öğrencinin kendi durağına ≤ 400 m. İlk duraktaki öğrenci ya da
+ * konumsuz önceki durak için (a) yoktur; konumsuz kendi durak için (b) yoktur. Konum yazımından ayrı bir transaction'da
  * ({@link Propagation#REQUIRES_NEW}) çalışır: bildirim tarafındaki herhangi bir hata konum kaydını geri
  * almaz (çağıran {@code TrackingServiceImpl} hatayı yakalayıp loglar).
  *
  * <p>Çağrı başına yolcu listesi + duraklar tek sorguyla, seferin yoklama kayıtları tek sorguyla okunur.
  * MORNING'de BOARDING'i, EVENING'de DROPOFF'u (ve her iki yönde ABSENCE'ı) olan öğrenci atlanır; durak
- * konumu olmayan öğrenci için olay yoktur. Tekrar engeli: {@code trip:{id}:approach:{studentId}} anahtarı
+ * konum kuralları yukarıda. Tekrar engeli: {@code trip:{id}:approach:{studentId}} anahtarı
  * ({@code ON CONFLICT DO NOTHING}).
  */
 @Component
 @RequiredArgsConstructor
 public class TripApproachNotifier {
 
-    /** §28: yaklaşma eşiği (metre). */
-    public static final double APPROACH_RADIUS_METERS = 1000;
+    /** §28 (a): araç öğrencinin durağından bir ÖNCEKİ durağa (sequenceNo sırası) bu mesafedeyse. */
+    public static final double PREVIOUS_STOP_RADIUS_METERS = 100;
+
+    /** §28 (b): araç öğrencinin kendi durağına bu mesafedeyse. */
+    public static final double OWN_STOP_RADIUS_METERS = 400;
 
     private final TripRepository tripRepository;
     private final StudentRouteAssignmentRepository assignmentRepository;
+    private final StopRepository stopRepository;
     private final AttendanceEventRepository attendanceEventRepository;
     private final TripAudienceResolver audienceResolver;
     private final OperationalNotificationService notificationService;
@@ -63,6 +73,13 @@ public class TripApproachNotifier {
             }
         }
 
+        // Güzergâhın durakları sırasıyla bir kez: her durağın bir öncekini bul.
+        List<Stop> stops = stopRepository.findByRouteIdOrderBySequenceNoAsc(trip.getRoute().getId());
+        Map<Long, Stop> previousOf = new HashMap<>();
+        for (int i = 1; i < stops.size(); i++) {
+            previousOf.put(stops.get(i).getId(), stops.get(i - 1));
+        }
+
         int inserted = 0;
         Set<Long> seen = new HashSet<>();
         for (StudentRouteAssignment assignment : assignmentRepository.findActiveWithStudentAndStop(
@@ -72,12 +89,12 @@ public class TripApproachNotifier {
                 continue;
             }
             Stop stop = assignment.getStop();
-            if (stop == null || stop.getLatitude() == null || stop.getLongitude() == null) {
+            if (stop == null) {
                 continue;
             }
-            double distance = AssignmentSuggester.haversineMeters(lat, lng,
-                    stop.getLatitude().doubleValue(), stop.getLongitude().doubleValue());
-            if (distance > APPROACH_RADIUS_METERS) {
+            boolean nearOwn = within(stop, lat, lng, OWN_STOP_RADIUS_METERS);
+            boolean nearPrevious = within(previousOf.get(stop.getId()), lat, lng, PREVIOUS_STOP_RADIUS_METERS);
+            if (!nearOwn && !nearPrevious) {
                 continue;
             }
             String body = direction == RouteDirection.MORNING
@@ -89,5 +106,14 @@ public class TripApproachNotifier {
                     "trip:" + tripId + ":approach:" + student.getId(), NotificationLinks.MY_SERVICE);
         }
         return inserted;
+    }
+
+    /** Durak ve konumu varsa ve araç {@code radius} metre içindeyse. */
+    private static boolean within(Stop stop, double lat, double lng, double radius) {
+        if (stop == null || stop.getLatitude() == null || stop.getLongitude() == null) {
+            return false;
+        }
+        return AssignmentSuggester.haversineMeters(lat, lng, stop.getLatitude().doubleValue(),
+                stop.getLongitude().doubleValue()) <= radius;
     }
 }

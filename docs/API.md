@@ -635,7 +635,7 @@ velinin haritasında yalnız kendi çocuğunun durağı; school* üçlüsü V23:
   | Olay | Alıcı | Kategori | Anahtar |
   |---|---|---|---|
   | Sefer başlatıldı | Yolcu listesindeki öğrenciler + aktif velileri | TRIP_STATUS | `trip:{id}:started` |
-  | Araç öğrencinin durağına ≤ 1000 m (MORNING: öğrencinin alınacağı durak, henüz BOARDING yok; EVENING: bırakılacağı durak, henüz DROPOFF yok; durak konumu yoksa olay yok) | O öğrenci + velileri | APPROACH | `trip:{id}:approach:{studentId}` |
+  | Araç, güzergâh sırasında öğrencinin durağından bir önceki durağa ≤ 100 m geldi VEYA öğrencinin durağına ≤ 400 m (MORNING: öğrencinin alınacağı durak, henüz BOARDING yok; EVENING: bırakılacağı durak, henüz DROPOFF yok; durak konumu yoksa olay yok) | O öğrenci + velileri | APPROACH | `trip:{id}:approach:{studentId}` |
   | Yoklama BOARDING / DROPOFF / ABSENCE kaydı | O öğrenci + velileri | ATTENDANCE | `attendance-event:{id}` |
   | Veli "servise binmeyecek" bildirdi / geri aldı (§22) | Seferin şoför + hostesi | OPERATIONS | `absence-notice:{id}:created` / `:withdrawn` |
   | Sefer oluşturuldu (şoför/hostes atanmış) | Atanan şoför/hostes | OPERATIONS | `trip:{id}:created:{userId}` |
@@ -644,6 +644,8 @@ velinin haritasında yalnız kendi çocuğunun durağı; school* üçlüsü V23:
   | IN_PROGRESS seferde son konum 5 dk'dan eski (veya başlangıçtan 5 dk sonra hiç konum yok; 5 dk'da bir kontrol; sefer başına bir kez) | Aktif ADMIN'ler | OPERATIONS | `trip:{id}:gps-lost` |
   | Yeni hesap kayıt talebi | Aktif ADMIN'ler | REQUESTS | `registration-request:{id}:created` |
 
+- Yaklaşma eşiği 2026-12-20 Chrome denemesinden sonra daraltıldı: 1000 m'de Buca verisinde ilk konumda 15
+  ailenin 14'üne birden "yaklaşıyor" gitti. "Önceki durak" ve "durak" konumu yoksa o kural atlanır.
 - Yaklaşma kontrolü konum yazımında (§16 tekli ve toplu uç) yapılır; toplu uçta yalnız en yeni nokta ve
   2 dakikadan yeni ise değerlendirilir. Konum yazımı bildirim hatasıyla başarısız olmaz.
 - Uygulama kararları: kayıt talebi bildirimi talep e-postası doğrulandığında (`EMAIL_VERIFIED`; sosyal

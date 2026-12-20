@@ -28,15 +28,17 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Sprint 8 — docs/API.md §28 "Araç öğrencinin durağına ≤ 1000 m" (APPROACH, {@code trip:{id}:approach:{studentId}}):
- * §16 tekli ve toplu konum uçlarında değerlendirilir; toplu uçta yalnız en yeni nokta ve 2 dakikadan yeniyse.
- * Durak merkezi (41.000000, 29.000000); 0.004° enlem ≈ 445 m (yakın), 0.02° ≈ 2.2 km (uzak).
+ * Sprint 8 — docs/API.md §28 yaklaşma (APPROACH, {@code trip:{id}:approach:{studentId}}): araç (a) öğrencinin
+ * durağından bir önceki durağa ≤ 100 m VEYA (b) kendi durağına ≤ 400 m. §16 tekli ve toplu konum uçlarında
+ * değerlendirilir; toplu uçta yalnız en yeni nokta ve 2 dakikadan yeniyse. Durak merkezi (41.000000, 29.000000);
+ * 0.002° enlem ≈ 222 m (yakın), 0.0054° ≈ 600 m, 0.02° ≈ 2.2 km (uzak).
  */
 class TripApproachNotificationTest extends AbstractOperationsTest {
 
     private static final double STOP_LAT = 41.0;
     private static final double STOP_LNG = 29.0;
-    private static final double NEAR_LAT = 41.004;
+    private static final double NEAR_LAT = 41.002;
+    private static final double SIX_HUNDRED_M_LAT = 41.0054;
     private static final double FAR_LAT = 41.02;
 
     @Autowired private JdbcTemplate jdbcTemplate;
@@ -95,7 +97,7 @@ class TripApproachNotificationTest extends AbstractOperationsTest {
     }
 
     @Test
-    void single_within1000m_notifiesOnlyThatStudentsFamily_once() {
+    void single_within400mOfOwnStop_notifiesOnlyThatStudentsFamily_once() {
         LocalDate date = LocalDate.of(2026, 10, 5);
         Scenario s = live(RouteDirection.MORNING, date, true);
         // Aynı seferde uzak duraklı ikinci öğrenci + velisi: bildirim almaz.
@@ -129,7 +131,7 @@ class TripApproachNotificationTest extends AbstractOperationsTest {
     }
 
     @Test
-    void single_beyond1000m_noNotification_locationStillWritten() {
+    void single_farFromOwnStop_noNotification_locationStillWritten() {
         Scenario s = live(RouteDirection.MORNING, LocalDate.of(2026, 10, 6), true);
         assertThat(single(s, FAR_LAT, STOP_LNG, ago(15)).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(notificationCount(s.parentUser, key(s, s.student))).isZero();
@@ -207,5 +209,36 @@ class TripApproachNotificationTest extends AbstractOperationsTest {
         assertThat(batch(s, List.of(point(NEAR_LAT, STOP_LNG, ago(1)))).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(notificationCount(s.parentUser, k)).isEqualTo(1);
         assertThat(locationRows(s)).isEqualTo(7);
+    }
+
+    @Test
+    void vehicleAtPreviousStop_notifiesNextStopsFamily() {
+        LocalDate date = LocalDate.of(2026, 10, 13);
+        Scenario s = live(RouteDirection.MORNING, date, true); // stop1 (sıra 1) = (41.0, 29.0)
+        Student next = student("Sonraki " + UUID.randomUUID().toString().substring(0, 6), null);
+        assign(next, withCoords(s.stop2, 41.03, STOP_LNG), date.minusDays(10), null); // ≈ 3.3 km uzakta
+        Parent nextParent = parentOf(next);
+
+        // Araç önceki durağın (stop1) ~55 m yakınında: stop2 öğrencisinin ailesi (a) kuralıyla bilgilenir.
+        assertThat(single(s, STOP_LAT + 0.0005, STOP_LNG, ago(10)).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(notificationCount(nextParent.getUser(), key(s, next))).isEqualTo(1);
+        // stop1 öğrencisi kendi durağında (b): o da bilgilenir.
+        assertThat(notificationCount(s.parentUser, key(s, s.student))).isEqualTo(1);
+    }
+
+    @Test
+    void sixHundredMetersFromOwnStop_previousStopFar_noNotification() {
+        LocalDate date = LocalDate.of(2026, 10, 14);
+        Scenario s = live(RouteDirection.MORNING, date, false);
+        s.stop1 = withCoords(s.stop1, 41.05, STOP_LNG); // önceki durak ≈ 5 km uzakta
+        Student second = student("İkinci " + UUID.randomUUID().toString().substring(0, 6), null);
+        assign(second, withCoords(s.stop2, STOP_LAT, STOP_LNG), date.minusDays(10), null);
+        Parent secondParent = parentOf(second);
+
+        assertThat(single(s, SIX_HUNDRED_M_LAT, STOP_LNG, ago(10)).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(notificationCount(secondParent.getUser(), key(s, second))).isZero();
+        assertThat(approachRows(secondParent.getUser())).isZero();
+        assertThat(approachRows(s.parentUser)).isZero();
+        assertThat(locationRows(s)).isEqualTo(1);
     }
 }
