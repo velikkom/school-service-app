@@ -8,8 +8,8 @@ main'e alınır.
 | Sprint | Konu | Durum |
 |---|---|---|
 | 4 | Okul konumu ve güzergâhın okulu | Bitti (main `4dbaa35`, 2026-12-18) |
-| 5 | Şoför telefonundan gerçek GPS (HTTPS test yayını + sürekli konum gönderimi) | Devam ediyor |
-| 6 | Yarım kalan landing çalışması (`feat/landing-auth-buttons`) | Bekliyor |
+| 5 | Şoför telefonundan gerçek GPS (HTTPS test yayını + sürekli konum gönderimi) | Bitti (main `100599a`, 2026-12-20) |
+| 6 | Yarım kalan landing çalışması (`feat/landing-auth-buttons`) | Devam ediyor |
 | 7 | Otomatik öğrenci ataması (adrese göre güzergâh önerisi) | Bekliyor |
 
 ## Sprint 4 — Okul konumu
@@ -65,6 +65,24 @@ Kapsam:
 Bitti tanımı: backend + frontend testleri yeşil, izole E2E yeşil; Chrome'da konum taklidiyle sürekli
 gönderim, çevrimdışı kuyruk ve yeniden açılışta devam etme doğrulanır.
 
-## Sprint 6–7
+## Sprint 6 — Landing: Giriş / Kayıt ol ve güncel içerik
+
+Amaç: `feat/landing-auth-buttons` dalındaki yarım iş (üst çubuk, hero ve kapanışta "Giriş" + "Kayıt ol")
+bitirilsin; landing metni uygulamanın bugünkü haliyle çelişmesin. Dal: `feat/sprint6-landing` (yarım
+commit main üzerine taşındı). API/DB değişikliği yok.
+
+Kapsam:
+- "Kayıt ol" düğmeleri `/kayit-talebi`'ne gider; dar ekranda üst çubuktaki "Kayıt ol" menüye taşınır.
+- Çelişen metinler düzeltilir: hero notu ve SSS "Hesabım yönetici tarafından açılır" diyor; artık kayıt
+  talebi → e-posta doğrulama → yönetici onayı akışı da var (bkz. landing "Kayıt talebi bırakın" bölümü).
+- Konum bölümü güncellenir: veli Servisim ekranında güzergâh haritası (duraklar, okul, araç) ve şoförün
+  sürekli konum paylaşımı (Sprint 4–5). Yalnız uygulamada gerçekten olan şeyler yazılır.
+- Masaüstü (1440), tablet (768) ve telefon (375) genişliklerinde taşma/çakışma olmaz; mobil menü
+  çalışır; düğmeler koyu zeminde okunur (WCAG AA kontrast).
+
+Bitti tanımı: landing birim testleri ve E2E (s3-session-and-mail kök route testi) yeşil; üç genişlikte
+ekran görüntüsüyle kontrol edildi.
+
+## Sprint 7
 
 Ayrıntılar sprint başlarken bu dosyaya eklenir.
