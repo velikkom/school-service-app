@@ -316,6 +316,12 @@ Kurallar ve hata kodları (gövde her zaman genel hata şemasıdır):
   erkeni–en geçi; hiçbiri yoksa eski kural (aynı yön = çakışma). Böylece ikili öğretimde aynı yönde iki sefer olabilir.
   (Eski kural: aynı araç/şoför/hostes aynı `businessDate`+`direction`'da birden fazla sefere atanamaz.) Hostes
   kontrolü 2026-11-18'de eklendi (önceden sadece araç/şoför kontrol ediliyordu).
+- 2026-12-21 (Sprint 10): aralık hesabı düzeltildi. `plannedStartTime` varsa aralık
+  `[plannedStartTime, plannedStartTime + süre]`; süre = güzergâhın durak saatleri ve `targetTime`'ının en geçi −
+  en erkeni (bunlardan en az ikisi yoksa 60 dk; gece yarısını aşarsa 23:59'da kesilir). `plannedStartTime`
+  yoksa aralık eskisi gibi güzergâh saatlerinin en erkeni–en geçi; o da yoksa aynı yön = çakışma. Gerekçe: eski
+  hesapta planlanan çıkış, durak saatleriyle aynı aralığa katılıyordu; 16:00'ya planlanan bir Toplama seferi
+  07:00–16:00'ı kapatıyordu. Hata mesajı biçimi değişmedi.
 - `POST /api/trips/{id}/start`, `/complete` — ADMIN + atanmış DRIVER/HOSTESS (değişmedi).
 - `POST /api/trips/{id}/cancel` — **2026-11-18'den itibaren SADECE ADMIN** (DRIVER/HOSTESS `403`; bunun yerine
   §23'teki iptal TALEBİNİ açarlar). Body opsiyonel `{ reason }` → `cancellationReason`. Veli/öğrenci ve
@@ -686,6 +692,35 @@ Tüm roller, yalnız kendi kayıtları. Uygulama içi zil (§15, §28) değişme
   uygulama içi yol) açılır. iPhone'da push yalnız site ana ekrana eklendiğinde (iOS 16.4+) çalışır; bunun için
   `manifest.webmanifest` (standalone) sunulur.
 
+## 30. Bağlantısız yoklama (2026-12-21, Sprint 10, V27)
+
+§10'daki `POST .../boardings`, `.../dropoffs`, `.../absences` gövdelerine iki OPSİYONEL alan eklenir (yoksa
+davranış birebir eskisi gibidir):
+
+- `clientEventId` (UUID string): istemcinin kayda verdiği kimlik. Aynı `clientEventId` ile kayıt zaten varsa
+  ve sefer + öğrenci + tür aynıysa yeni satır yazılmaz, mevcut kayıt `200` ile döner (ilk yazımda `201`).
+  Aynı `clientEventId` başka sefer/öğrenci/tür için kullanılmışsa `409`. Biçim bozuksa `400`.
+- `recordedAt` (ISO-8601 an): kaydın telefonda alındığı gerçek zaman. Yoksa sunucu saati. Sunucu saatinden
+  2 dk'dan fazla ileride ise `400`; seferin `startedAt`'ından 5 dk'dan fazla önce ise `400`.
+  Sefer `COMPLETED` ise `completedAt`'tan sonra olamaz (`400`).
+
+Durum kuralı genişler: canlı yoklama yine yalnız `IN_PROGRESS` seferde girilir; ANCAK `clientEventId` VE
+`recordedAt` birlikte verilmişse sefer `COMPLETED` olsa da, sefer bitişinden itibaren 12 saat içinde ve
+`recordedAt ≤ completedAt` olmak şartıyla kabul edilir (telefonda bekleyen kayıt geç gönderildi). Diğer
+durumlarda (`PLANNED`, `CANCELLED`, 12 saat geçmiş) mevcut `409` mesajı. Diğer §10 kuralları (inişten önce
+biniş, devamsızlık ↔ biniş çelişkisi, unique) aynen geçerlidir; idempotent tekrar bu kontrollere takılmaz.
+
+- Yanıt gövdesi değişmez; `AttendanceEventResponse`'a `clientEventId` (veya `null`) eklenir.
+- Bildirim: geç gönderilen kayıt da §28 ATTENDANCE bildirimini üretir (olay anahtarı aynı, tekrar etmez);
+  idempotent tekrar bildirim üretmez.
+- Frontend (DRIVER/HOSTESS yoklama ekranı): her işlem önce cihazdaki kuyruğa yazılır (tarayıcı deposu,
+  sefer bazında, en çok 200 kayıt), ekranda hemen "telefonda bekliyor" işaretiyle görünür, sırayla gönderilir
+  (çevrim içi olunca, sayfa görünür olunca ve 15 sn'de bir). Ağ hatası/5xx/408/429 → sırada kalır ve tekrar
+  denenir; diğer 4xx → kayıt "gönderilemedi" olarak gerekçesiyle listelenir ve kullanıcı kaldırabilir. Bekleyen
+  kayıt varken "Seferi bitir" önce kuyruğu göndermeyi dener; gönderilemeyen varsa uyarır. Konum kuyruğu
+  (Sprint 5) ile birlikte tek şeritte "N kayıt telefonda bekliyor" gösterilir. Çıkışta kuyruk silinmez
+  (kayıt kaybolmasın); başka kullanıcı girişinde o kullanıcıya ait olmayan kuyruk gönderilmez.
+
 ## Sözleşme değişiklik günlüğü
 | Tarih | Değişiklik | Gerekçe |
 |---|---|---|
@@ -711,3 +746,4 @@ Tüm roller, yalnız kendi kayıtları. Uygulama içi zil (§15, §28) değişme
 | 2026-12-13 | §5 `ownershipType` (COMPANY/RENTED_WITH_DRIVER) ve `assignedDriverId`/`removeAssignedDriver` (araç sabit şoförü), `/vehicles/mine` sabit araca düşer; §6 `GET/PUT /api/drivers/{id}/vehicles` | Kullanıcı talebi: Araçlar ve Şoförler ekranlarından araç–şoför ataması. Şirket aracında bir şoför birden çok araçta çalışabilir; şoförüyle kiralanan aracın şoförü tektir (yalnız o araçta), seferde gerekirse yedek yazılabilir. V21 migration (`vehicle.ownership_type`, `vehicle.assigned_driver_id`) |
 | 2026-12-20 | §28 bildirim kategorisi/link, `read-all`, sefer/yaklaşma/yoklama/personel/yönetici bildirim olayları (V25) | Kullanıcı talebi: veliye ve şoför/hostes/admine bildirim servisi (Sprint 8) |
 | 2026-12-20 | §29 Web Push (`/api/push/config`, `/api/push/subscriptions`) ve `/api/notification-preferences` (V26) | Kullanıcı talebi: bildirimler telefona da gelsin (Sprint 9) |
+| 2026-12-21 | §9 sefer çakışma aralığı planlanan çıkıştan + güzergâh süresi; §10/§30 `clientEventId`/`recordedAt`, idempotent ve geç gönderilen yoklama (V27) | Sprint 10: Sprint 8 denemesinde bulunan çakışma hatası; şoför/hostes yoklaması çekmeyen yerde kaybolmasın |

@@ -145,6 +145,8 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
   failure_count INT DEFAULT 0); index(user_id).
 - **notification_preference** (V26)(user_id FK ON DELETE CASCADE, category VARCHAR(30) CHECK §28 listesi,
   push_enabled BOOLEAN NOT NULL, updated_at; PK(user_id, category)). Kayıt yoksa varsayılan açık.
+- **attendance_event.client_event_id** (V27, Sprint 10) UUID NULL; UNIQUE (kısmi, `client_event_id IS NOT NULL`).
+  İstemcinin bağlantısız kuyruktan gönderdiği kaydın kimliği; tekrar gönderim idempotent (API §30).
 - **vehicle_location**(id, trip_id FK, lat, lng, recorded_at timestamptz, created_at)
   - Index(trip_id, recorded_at desc). Saklama: 90 gün — `VehicleLocationRetentionScheduler`
     (günlük 02:30 Europe/Istanbul) `recorded_at`'ı 90 günden eski kayıtları siler.
