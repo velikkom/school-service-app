@@ -11,7 +11,7 @@ personele veli bildirimleri, yöneticiye operasyon uyarıları ve telefona anlı
 | Sprint | Konu | Durum |
 |---|---|---|
 | 8 | Yeni bildirim olayları + kategori + zil iyileştirmeleri (uygulama içi) | Bitti (2026-12-20) |
-| 9 | Telefona/tarayıcıya anlık bildirim (Web Push) + kullanıcı bildirim tercihleri | Bitti (branch `feat/sprint9-anlik-bildirim`, main onayı bekliyor; 2026-12-21 Chrome canlı denemesi başarılı) |
+| 9 | Telefona/tarayıcıya anlık bildirim (Web Push) + kullanıcı bildirim tercihleri | Bitti, main'de (2026-12-21; Chrome canlı denemesi başarılı) |
 
 ## Sprint 8 — Bildirim olayları (uygulama içi)
 
