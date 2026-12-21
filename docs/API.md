@@ -698,7 +698,8 @@ Tüm roller, yalnız kendi kayıtları. Uygulama içi zil (§15, §28) değişme
 davranış birebir eskisi gibidir):
 
 - `clientEventId` (UUID string): istemcinin kayda verdiği kimlik. Aynı `clientEventId` ile kayıt zaten varsa
-  ve sefer + öğrenci + tür aynıysa yeni satır yazılmaz, mevcut kayıt `200` ile döner (ilk yazımda `201`).
+  ve sefer + öğrenci + tür aynıysa yeni satır yazılmaz, mevcut kayıt `200` ile döner (ilk yazımda `201`;
+  `clientEventId` olmayan istekler eskisi gibi `200`).
   Aynı `clientEventId` başka sefer/öğrenci/tür için kullanılmışsa `409`. Biçim bozuksa `400`.
 - `recordedAt` (ISO-8601 an): kaydın telefonda alındığı gerçek zaman. Yoksa sunucu saati. Sunucu saatinden
   2 dk'dan fazla ileride ise `400`; seferin `startedAt`'ından 5 dk'dan fazla önce ise `400`.

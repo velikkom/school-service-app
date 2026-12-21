@@ -12,6 +12,7 @@ import { Avatar } from "@/components/ui/Notice";
 import { usePageMetaValue } from "@/components/layout/PageMeta";
 import { usePendingCounts } from "@/features/requests/hooks/usePendingCounts";
 import NotificationBell from "@/features/notifications/components/NotificationBell";
+import AttendanceOutboxSync from "@/features/trips/components/AttendanceOutboxSync";
 import styles from "./AppShell.module.scss";
 
 function BrandMark({ size = 34 }) {
@@ -79,6 +80,7 @@ export default function AppShell({ children }) {
         İçeriğe geç
       </a>
 
+      {(role === "DRIVER" || role === "HOSTESS") && <AttendanceOutboxSync />}
       <aside className={styles.sidebar} aria-label="Ana menü">
         <Link href={homeHref} className={styles.brand}>
           <BrandMark />

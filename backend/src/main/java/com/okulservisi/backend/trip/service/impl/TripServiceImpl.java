@@ -31,6 +31,7 @@ import com.okulservisi.backend.user.entity.Role;
 import com.okulservisi.backend.user.entity.User;
 import com.okulservisi.backend.vehicle.entity.Vehicle;
 import com.okulservisi.backend.vehicle.repository.VehicleRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -388,9 +389,18 @@ public class TripServiceImpl implements TripService {
         }
     }
 
+    /** Sprint 10: güzergâh saatlerinden süre hesaplanamadığında (en az iki farklı saat yoksa) varsayılan sefer süresi. */
+    private static final Duration DEFAULT_TRIP_DURATION = Duration.ofMinutes(60);
+    /** Sprint 10: planlanan çıkış + süre gece yarısını aşarsa aralık burada kesilir. */
+    private static final LocalTime LATEST_WINDOW_END = LocalTime.of(23, 59);
+
     /**
-     * V22: aralık = güzergâhın durak saatleri, hedef saat ve seferin planlanan çıkışının en erkeni ile en geçi arası.
-     * Toplamada hedef saat okula varış (genelde aralığın sonu), Dağıtımda okuldan çıkıştır (genelde başı).
+     * Sprint 10 (docs/API.md §9, 2026-12-21): {@code plannedStart} varsa aralık
+     * {@code [plannedStart, plannedStart + süre]}; süre = güzergâhın durak saatleri ve hedef saatinin en geçi − en
+     * erkeni (en az iki farklı saat yoksa 60 dk; gece yarısını aşarsa 23:59'da kesilir). {@code plannedStart} yoksa
+     * V22'deki gibi güzergâh saatlerinin en erkeni–en geçi; o da yoksa {@code null} (aynı yön kuralı).
+     * Önceki hesap planlanan çıkışı durak saatleriyle aynı kümeye katıyordu: 16:00'ya planlanan bir Toplama seferi
+     * 07:00–16:00'ı kapatıyordu.
      */
     private Window windowOf(Route route, LocalTime plannedStart) {
         List<LocalTime> times = new ArrayList<>();
@@ -398,15 +408,23 @@ public class TripServiceImpl implements TripService {
         if (route.getTargetTime() != null) {
             times.add(route.getTargetTime());
         }
-        if (plannedStart != null) {
-            times.add(plannedStart);
+        LocalTime routeMin = times.stream().min(LocalTime::compareTo).orElse(null);
+        LocalTime routeMax = times.stream().max(LocalTime::compareTo).orElse(null);
+        if (plannedStart == null) {
+            return routeMin == null ? null : new Window(routeMin, routeMax);
         }
-        if (times.isEmpty()) {
-            return null;
+        Duration duration = routeMin != null && routeMax.isAfter(routeMin)
+                ? Duration.between(routeMin, routeMax)
+                : DEFAULT_TRIP_DURATION;
+        // LocalTime.plus gece yarısında başa sarar; saniye üzerinden hesaplanıp 23:59'da kesilir.
+        long endSecond = plannedStart.toSecondOfDay() + duration.getSeconds();
+        LocalTime end = endSecond >= LATEST_WINDOW_END.toSecondOfDay()
+                ? LATEST_WINDOW_END
+                : LocalTime.ofSecondOfDay(endSecond);
+        if (end.isBefore(plannedStart)) {
+            end = plannedStart; // 23:59'dan sonraya planlanan çıkış: aralık tek an
         }
-        LocalTime min = times.stream().min(LocalTime::compareTo).orElseThrow();
-        LocalTime max = times.stream().max(LocalTime::compareTo).orElseThrow();
-        return new Window(min, max);
+        return new Window(plannedStart, end);
     }
 
     /**

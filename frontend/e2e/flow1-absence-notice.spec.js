@@ -70,6 +70,9 @@ test("veli bildirimi sahada ve ADMIN'de görünür, yoklama öncesi geri alını
   // Yoklama girildikten sonra veli geri alma/gönderme göremez.
   await row.getByRole("button", { name: "Bindi" }).click();
   await expect(row.getByText("Bindi", { exact: true }).first()).toBeVisible();
+  // Sprint 10: "Bindi" önce telefondaki kuyruğa yazılır ve iyimser görünür; veli sayfası yenilenmeden önce
+  // kaydın sunucuya ulaştığını (rozetin kalktığını) bekle.
+  await expect(row.getByText(/Telefonda bekliyor/)).toHaveCount(0, { timeout: 15_000 });
   await parent.reload();
   const cardAfter = parent.getByRole("article", { name: "Dağıtım (okul → ev) servisi" });
   await expect(cardAfter).toBeVisible();

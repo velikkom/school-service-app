@@ -14,6 +14,7 @@ import {
   nextStopId,
 } from "@/features/trips/lib/fieldUtils";
 import { useRecordAttendance } from "@/features/trips/action/useTripActions";
+import { useAttendanceOutbox } from "@/features/trips/hooks/useAttendanceOutbox";
 import CorrectionRequestDialog from "./CorrectionRequestDialog";
 import styles from "@/features/trips/style/trips.module.scss";
 
@@ -31,13 +32,17 @@ export function StopHeader({ group, isNext, plain = false }) {
   );
 }
 
-/** Yolcu satırı. Sol kenar durumu kodlar; veli bildirimi mor + not kutusu (resmi yoklama değildir). */
+/**
+ * Yolcu satırı. Sol kenar durumu kodlar; veli bildirimi mor + not kutusu (resmi yoklama değildir).
+ * `row.queued` (Sprint 10): kayıt telefonda bekliyor — durum iyimser gösterilir, "Telefonda bekliyor" rozeti
+ * ve kesik çerçeveyle onaylı kayıttan ayrılır; gönderilmeden düzeltme talebi açılamaz.
+ */
 export function RosterRow({ row, tripStatus, mode, onAction, onAbsence, onCorrection, busy }) {
   const actions = attendanceActions(row, tripStatus);
-  const showCorrection = mode === "field" && canRequestCorrection(row);
+  const showCorrection = mode === "field" && !row.queued && canRequestCorrection(row);
   return (
     <div
-      className={`${styles.pax} ${styles[`st-${row.status}`] ?? ""} ${row.absenceNotice ? styles.hasNotice : ""} ${mode === "admin" ? styles.compact : ""}`}
+      className={`${styles.pax} ${styles[`st-${row.status}`] ?? ""} ${row.absenceNotice ? styles.hasNotice : ""} ${mode === "admin" ? styles.compact : ""} ${row.queued ? styles.queued : ""}`}
       data-testid={`roster-row-${row.studentId}`}
     >
       <div className={styles.who}>
@@ -46,6 +51,9 @@ export function RosterRow({ row, tripStatus, mode, onAction, onAbsence, onCorrec
           <b>{row.studentFullName}</b>
           <div className="row" style={{ marginTop: 4 }}>
             <StatusBadge group="attendance" value={row.status} />
+            {row.queued && (
+              <StatusBadge tone="warn" icon="pi-cloud-upload" label="Telefonda bekliyor" suffix={`· ${formatClock(row.queued.recordedAt)}`} />
+            )}
             {row.absenceNotice && <NoticeBadge />}
             {row.pendingCorrectionId && <StatusBadge tone="warn" icon="pi-history" label="Düzeltme bekliyor" />}
           </div>
@@ -83,11 +91,16 @@ export function RosterRow({ row, tripStatus, mode, onAction, onAbsence, onCorrec
 /**
  * Durak gruplu yolcu listesi. mode: "field" (48 px butonlar + düzeltme talebi) | "admin" (kompakt).
  * Yoklama butonları yalnız yoldaki (IN_PROGRESS) seferde gösterilir (API ref F-9).
+ * Saha modunda (DRIVER/HOSTESS) yoklama önce telefondaki kuyruğa yazılır ve sırayla gönderilir (API §30);
+ * yönetici (admin) modunda eskisi gibi doğrudan gönderilir.
  */
-export default function RosterList({ tripId, tripStatus, rows, mode = "field" }) {
+export default function RosterList({ tripId, tripStatus, rows: serverRows, mode = "field" }) {
   const [absenceRow, setAbsenceRow] = useState(null);
   const [correctionRow, setCorrectionRow] = useState(null);
   const record = useRecordAttendance(tripId);
+  const outbox = useAttendanceOutbox(tripId);
+  const field = mode === "field";
+  const rows = field ? outbox.overlay(serverRows) : serverRows;
 
   if (!rows?.length) {
     return (
@@ -103,9 +116,13 @@ export default function RosterList({ tripId, tripStatus, rows, mode = "field" })
 
   const groups = groupRosterByStop(rows);
   const next = tripStatus === "IN_PROGRESS" ? nextStopId(groups) : null;
-  const pendingStudent = record.isPending ? record.variables?.studentId : null;
+  const pendingStudent = !field && record.isPending ? record.variables?.studentId : null;
 
-  const onAction = (type, row) => record.mutate({ type, studentId: row.studentId, studentName: row.studentFullName });
+  const onAction = (type, row) => {
+    const payload = { type, studentId: row.studentId, studentName: row.studentFullName };
+    if (field) outbox.enqueue(payload);
+    else record.mutate(payload);
+  };
 
   return (
     <div className="stack" style={{ gap: 0 }}>
@@ -139,8 +156,18 @@ export default function RosterList({ tripId, tripStatus, rows, mode = "field" })
         required={false}
         maxLength={255}
         confirmLabel="Gelmedi kaydet"
-        submitting={record.isPending}
+        submitting={!field && record.isPending}
         onConfirm={async (reason) => {
+          if (field) {
+            const ok = outbox.enqueue({
+              type: "ABSENCE",
+              studentId: absenceRow.studentId,
+              studentName: absenceRow.studentFullName,
+              reason,
+            });
+            if (ok) setAbsenceRow(null);
+            return;
+          }
           try {
             await record.mutateAsync({
               type: "ABSENCE",

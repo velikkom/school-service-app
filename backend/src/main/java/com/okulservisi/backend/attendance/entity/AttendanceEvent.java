@@ -16,6 +16,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -83,4 +84,11 @@ public class AttendanceEvent extends BaseAuditable {
     /** 2026-11-18: bu kayıt bir düzeltme onayıyla oluşturulduysa ilgili talep id'si. */
     @Column(name = "created_by_correction_id")
     private Long createdByCorrectionId;
+
+    /**
+     * 2026-12-21 (V27, Sprint 10): istemcinin (şoför/hostes telefonu) kayda verdiği kimlik. Aynı kimlikle tekrar
+     * gönderim yeni satır yazmaz (docs/API.md §30). Kısmi tekil indeks: {@code uq_attendance_event_client_event_id}.
+     */
+    @Column(name = "client_event_id")
+    private UUID clientEventId;
 }

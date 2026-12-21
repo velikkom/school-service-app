@@ -3,10 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "primereact/button";
+import { useAuth } from "@/providers/AuthProvider";
 import PageMeta from "@/components/layout/PageMeta";
 import ScreenState, { QueryState } from "@/components/feedback/ScreenState";
 import ReasonDialog from "@/components/feedback/ReasonDialog";
-import { confirmAction, toastError } from "@/components/feedback/feedback";
+import { confirmAction, toastError, toastInfo } from "@/components/feedback/feedback";
 import { errorMessage } from "@/lib/http/apiError";
 import Card from "@/components/ui/Card";
 import Notice from "@/components/ui/Notice";
@@ -18,10 +19,13 @@ import { groupRosterByStop, isTripOpen, rosterCounts } from "@/features/trips/li
 import { useIncidents, useRoster, useRouteStops, useTrip } from "@/features/trips/hooks/useTripQueries";
 import { useTabParam } from "@/features/trips/hooks/useTabParam";
 import { useCreateIncident, useTripTransition } from "@/features/trips/action/useTripActions";
+import { useAttendanceOutbox } from "@/features/trips/hooks/useAttendanceOutbox";
+import { readOutbox, pendingItems, failedItems } from "@/features/trips/lib/attendanceOutbox";
 import { DirectionBadge, IncidentList, StopTimeline, TabBar } from "./TripParts";
 import RosterList from "./RosterList";
 import LocationTab from "./LocationTab";
 import IncidentReportDialog from "./IncidentReportDialog";
+import OfflineSyncStrip from "./OfflineSyncStrip";
 import styles from "@/features/trips/style/trips.module.scss";
 
 const TABS = ["yoklama", "duraklar", "konum", "olaylar"];
@@ -82,12 +86,63 @@ function FieldTripHeader({ trip, counts }) {
   );
 }
 
+/**
+ * "Seferi tamamla" öncesi telefondaki yoklama kuyruğu (API §30): önce göndermeyi dener; hâlâ bekleyen ya da
+ * gönderilemeyen kayıt varsa açıklayan bir onay döner (yoksa null → normal onay).
+ */
+async function outboxCompletionWarning(outbox, userId, tripId, noneCount) {
+  if (!outbox.pending.length && !outbox.failed.length) return null;
+  if (outbox.pending.length) {
+    try {
+      await outbox.flushNow();
+    } catch {
+      // gönderim hataları kuyruğun içinde sınıflandırılır
+    }
+  }
+  const items = readOutbox(userId, tripId);
+  const pending = pendingItems(items).length;
+  const failed = failedItems(items).length;
+  if (!pending && !failed) return null;
+  const parts = [];
+  if (pending) {
+    parts.push(
+      `${pending} yoklama kaydı henüz gönderilemedi ve telefonda bekliyor. Bağlantı gelince otomatik gönderilir (sefer bitse de 12 saat içinde kabul edilir); o zamana kadar uygulamayı bu telefonda bu hesapla açık tutun.`
+    );
+  }
+  if (failed) parts.push(`${failed} kayıt sunucu tarafından kabul edilmedi; ekrandaki "gönderilemedi" listesine bakın.`);
+  if (noneCount) parts.push(`${noneCount} öğrenci için yoklama girilmedi.`);
+  return {
+    title: "Kayıtlar telefonda bekliyor",
+    message: `${parts.join(" ")} Yine de seferi tamamlamak istiyor musunuz?`,
+    acceptLabel: "Yine de tamamla",
+    tone: "danger",
+  };
+}
+
 /** Yapışkan alt aksiyon çubuğu: başlat/tamamla, olay bildir, iptal talebi. Doğrudan iptal YOK. */
-function FieldActionBar({ trip, counts, onIncident, onCancelRequest }) {
+function FieldActionBar({ trip, counts, outbox, userId, onIncident, onCancelRequest }) {
   const transition = useTripTransition(trip.id);
+  const [checking, setChecking] = useState(false);
   const run = async (kind) => {
+    // Başlatma/tamamlama sunucuda olur; çevrimdışıyken istek sessizce bekletilmesin (yoklama gibi kuyruğa alınmaz).
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      toastInfo("Bağlantı yok", kind === "start"
+        ? "Seferi başlatmak için internet gerekir. Bağlantı gelince tekrar deneyin."
+        : "Seferi tamamlamak için internet gerekir. Yoklama kayıtları telefonda bekliyor; bağlantı gelince tekrar deneyin.");
+      return;
+    }
+    let warning = null;
+    if (kind === "complete") {
+      setChecking(true);
+      try {
+        warning = await outboxCompletionWarning(outbox, userId, trip.id, counts.NONE);
+      } finally {
+        setChecking(false);
+      }
+    }
     const ok = await confirmAction(
-      kind === "start"
+      warning ??
+      (kind === "start"
         ? { title: "Seferi başlat", message: "Sefer “Yolda” durumuna geçer; yoklama ve konum paylaşımı açılır.", acceptLabel: "Seferi başlat", tone: "info" }
         : {
             title: "Seferi tamamla",
@@ -96,7 +151,7 @@ function FieldActionBar({ trip, counts, onIncident, onCancelRequest }) {
               : "Sefer tamamlanır; sonrasında yoklama yalnızca düzeltme talebiyle değişir.",
             acceptLabel: "Seferi tamamla",
             tone: counts.NONE ? "danger" : "info",
-          }
+          })
     );
     if (ok) transition.mutate(kind);
   };
@@ -106,7 +161,7 @@ function FieldActionBar({ trip, counts, onIncident, onCancelRequest }) {
       {trip.status === "PLANNED" ? (
         <Button type="button" icon="pi pi-play" label="Seferi başlat" className={styles.barMain} loading={transition.isPending} onClick={() => run("start")} />
       ) : (
-        <Button type="button" icon="pi pi-flag" label="Seferi tamamla" className={styles.barMain} loading={transition.isPending} onClick={() => run("complete")} />
+        <Button type="button" icon="pi pi-flag" label="Seferi tamamla" className={styles.barMain} loading={transition.isPending || checking} onClick={() => run("complete")} />
       )}
       <Button type="button" severity="warning" outlined className={styles.barSide} aria-label="Olay bildir" onClick={onIncident}>
         <i className="pi pi-exclamation-triangle" aria-hidden="true" />
@@ -134,6 +189,7 @@ function FieldActionBar({ trip, counts, onIncident, onCancelRequest }) {
 }
 
 function FieldTripBody({ trip, role }) {
+  const userId = useAuth().user?.id ?? null;
   const [tab, setTab] = useTabParam(TABS, "yoklama");
   const [incidentOpen, setIncidentOpen] = useState(0);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -141,7 +197,9 @@ function FieldTripBody({ trip, role }) {
   const incidents = useIncidents(trip.id, { live: isTripOpen(trip) });
   const stops = useRouteStops(trip.routeId, { enabled: tab === "duraklar" });
   const createIncident = useCreateIncident(trip.id);
-  const rows = roster.data ?? [];
+  const outbox = useAttendanceOutbox(trip.id);
+  // Telefonda bekleyen yoklama kayıtları sayaçlara iyimser yansır (ör. "yoklama girilmedi" uyarısı).
+  const rows = outbox.overlay(roster.data ?? []);
   const counts = rosterCounts(rows);
   const open = isTripOpen(trip);
 
@@ -161,6 +219,7 @@ function FieldTripBody({ trip, role }) {
       />
       <div className={styles.narrow}>
         <FieldTripHeader trip={trip} counts={counts} />
+        <OfflineSyncStrip tripId={trip.id} outbox={outbox} />
         <TabBar tabs={tabs} current={tab} onChange={setTab} />
 
         {tab === "yoklama" && (
@@ -196,6 +255,8 @@ function FieldTripBody({ trip, role }) {
           <FieldActionBar
             trip={trip}
             counts={counts}
+            outbox={outbox}
+            userId={userId}
             onIncident={() => setIncidentOpen((n) => n + 1)}
             onCancelRequest={() => setCancelOpen(true)}
           />

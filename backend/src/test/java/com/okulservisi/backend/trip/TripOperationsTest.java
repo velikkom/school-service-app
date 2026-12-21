@@ -128,16 +128,25 @@ class TripOperationsTest extends AbstractOperationsTest {
                 org.springframework.data.domain.Pageable.unpaged()).getTotalElements();
         assertThat(after).isEqualTo(before);
 
-        // Başka seferin aracı / şoförü / hostesi aynı gün+yönde: 409.
+        // Başka seferin aracı / şoförü / hostesi saatleri çakışan sefere: 409.
+        // Sprint 10 (API.md §9): aralık = [çıkış, çıkış + güzergâh süresi]. Durak saatleri 07:10/07:20 → süre 10 dk;
+        // diğer sefer 07:00–07:10. Bu sefer 07:30'da (07:30–07:40) artık çakışmadığı için, gerçek bir çakışma
+        // kurmak üzere istek çıkışı 07:05'e (07:05–07:15) de çeker. Reddedilen istek hiçbir şeyi değiştirmez.
+        LocalTime clashing = LocalTime.of(7, 5);
         assertThat(restTemplate().exchange(url, HttpMethod.PATCH, new HttpEntity<>(
-                new TripUpdateRequest(null, other.vehicle.getId(), null, null, null), auth(s.admin)), ApiError.class)
+                new TripUpdateRequest(clashing, other.vehicle.getId(), null, null, null), auth(s.admin)), ApiError.class)
                 .getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(restTemplate().exchange(url, HttpMethod.PATCH, new HttpEntity<>(
-                new TripUpdateRequest(null, null, other.driver.getId(), null, null), auth(s.admin)), ApiError.class)
+                new TripUpdateRequest(clashing, null, other.driver.getId(), null, null), auth(s.admin)), ApiError.class)
                 .getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(restTemplate().exchange(url, HttpMethod.PATCH, new HttpEntity<>(
-                new TripUpdateRequest(null, null, null, other.hostess.getId(), null), auth(s.admin)), ApiError.class)
+                new TripUpdateRequest(clashing, null, null, other.hostess.getId(), null), auth(s.admin)), ApiError.class)
                 .getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        // Reddedilen istekler seferi değiştirmez, yeni saat bildirimi üretmez.
+        var unchanged = tripRepository.findById(s.trip.id()).orElseThrow();
+        assertThat(unchanged.getPlannedStartTime()).isEqualTo(LocalTime.of(7, 30));
+        assertThat(unchanged.getVehicle().getId()).isEqualTo(s.vehicle.getId());
+        assertThat(notificationCount(s.parentUser, timeKey)).isEqualTo(1);
     }
 
     @Test

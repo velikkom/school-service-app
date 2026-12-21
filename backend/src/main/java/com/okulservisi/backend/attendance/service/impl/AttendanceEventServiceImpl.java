@@ -1,6 +1,8 @@
 package com.okulservisi.backend.attendance.service.impl;
 
+import com.okulservisi.backend.attendance.dto.request.AttendanceSubmission;
 import com.okulservisi.backend.attendance.dto.response.AbsenceNoticeSummary;
+import com.okulservisi.backend.attendance.dto.response.AttendanceRecordResult;
 import com.okulservisi.backend.attendance.dto.response.TripRosterEntryResponse;
 import com.okulservisi.backend.attendance.entity.AbsenceNoticeStatus;
 import com.okulservisi.backend.attendance.entity.AttendanceCorrectionRequest;
@@ -34,11 +36,14 @@ import com.okulservisi.backend.trip.entity.TripStatus;
 import com.okulservisi.backend.trip.policy.TripAccessGuard;
 import com.okulservisi.backend.trip.repository.TripRepository;
 import com.okulservisi.backend.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -68,48 +73,87 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
     private final AttendanceCorrectionRequestRepository correctionRequestRepository;
     private final TripAudienceResolver audienceResolver;
     private final OperationalNotificationService notificationService;
+    private final Clock clock;
+
+    /** §30: {@code recordedAt} sunucu saatinden en fazla bu kadar ileride olabilir (Sprint 5 konum kuralıyla aynı). */
+    private static final Duration MAX_FUTURE_SKEW = Duration.ofMinutes(2);
+    /** §30: {@code recordedAt} seferin {@code startedAt}'ından en fazla bu kadar önce olabilir. */
+    private static final Duration MAX_BEFORE_START = Duration.ofMinutes(5);
+    /** §30: tamamlanan sefere telefonda bekleyen yoklama bu süre içinde gönderilebilir. */
+    private static final Duration LATE_SYNC_WINDOW = Duration.ofHours(12);
 
     @Override
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public AttendanceEvent recordBoarding(Long tripId, Long studentId, AuthenticatedUser principal) {
+    public AttendanceRecordResult recordBoarding(Long tripId, Long studentId, AttendanceSubmission submission,
+            AuthenticatedUser principal) {
         Trip trip = getTrip(tripId);
         tripAccessGuard.assertStaffAssigned(tripId, principal);
+        Optional<AttendanceEvent> replay = findByClientEventId(trip, studentId, AttendanceEventType.BOARDING, submission);
+        if (replay.isPresent()) {
+            return new AttendanceRecordResult(replay.get(), false);
+        }
         Student student = getRosterStudent(trip, studentId);
-        assertTripInProgress(trip);
+        Instant recordedAt = resolveRecordedAt(trip, submission);
 
         assertNoAbsenceConflict(tripId, studentId);
         assertNotAlreadyRecorded(tripId, studentId, AttendanceEventType.BOARDING);
 
-        return saveEvent(trip, student, AttendanceEventType.BOARDING, null, principal);
+        return new AttendanceRecordResult(saveEvent(trip, student, AttendanceEventType.BOARDING, null, recordedAt,
+                submission, principal), true);
     }
 
     @Override
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public AttendanceEvent recordDropoff(Long tripId, Long studentId, AuthenticatedUser principal) {
+    public AttendanceRecordResult recordDropoff(Long tripId, Long studentId, AttendanceSubmission submission,
+            AuthenticatedUser principal) {
         Trip trip = getTrip(tripId);
         tripAccessGuard.assertStaffAssigned(tripId, principal);
+        Optional<AttendanceEvent> replay = findByClientEventId(trip, studentId, AttendanceEventType.DROPOFF, submission);
+        if (replay.isPresent()) {
+            return new AttendanceRecordResult(replay.get(), false);
+        }
         Student student = getRosterStudent(trip, studentId);
-        assertTripInProgress(trip);
+        Instant recordedAt = resolveRecordedAt(trip, submission);
 
         assertNoAbsenceConflict(tripId, studentId);
         assertBoardingExists(tripId, studentId);
         assertNotAlreadyRecorded(tripId, studentId, AttendanceEventType.DROPOFF);
 
-        return saveEvent(trip, student, AttendanceEventType.DROPOFF, null, principal);
+        return new AttendanceRecordResult(saveEvent(trip, student, AttendanceEventType.DROPOFF, null, recordedAt,
+                submission, principal), true);
     }
 
     @Override
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public AttendanceEvent recordAbsence(Long tripId, Long studentId, String reason, AuthenticatedUser principal) {
+    public AttendanceRecordResult recordAbsence(Long tripId, Long studentId, String reason,
+            AttendanceSubmission submission, AuthenticatedUser principal) {
         Trip trip = getTrip(tripId);
         tripAccessGuard.assertStaffAssigned(tripId, principal);
+        Optional<AttendanceEvent> replay = findByClientEventId(trip, studentId, AttendanceEventType.ABSENCE, submission);
+        if (replay.isPresent()) {
+            return new AttendanceRecordResult(replay.get(), false);
+        }
         Student student = getRosterStudent(trip, studentId);
-        assertTripInProgress(trip);
+        Instant recordedAt = resolveRecordedAt(trip, submission);
 
         assertNoBoardingOrDropoffConflict(tripId, studentId);
         assertNotAlreadyRecorded(tripId, studentId, AttendanceEventType.ABSENCE);
 
-        return saveEvent(trip, student, AttendanceEventType.ABSENCE, reason, principal);
+        return new AttendanceRecordResult(saveEvent(trip, student, AttendanceEventType.ABSENCE, reason, recordedAt,
+                submission, principal), true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AttendanceEvent> findReplay(Long tripId, Long studentId, AttendanceEventType type,
+            AttendanceSubmission submission, AuthenticatedUser principal) {
+        Trip trip = getTrip(tripId);
+        tripAccessGuard.assertStaffAssigned(tripId, principal);
+        if (submission.clientEventId() == null) {
+            return Optional.empty();
+        }
+        return attendanceEventRepository.findByClientEventId(submission.clientEventId())
+                .filter(event -> matches(event, trip, studentId, type));
     }
 
     @Override
@@ -217,13 +261,64 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
         }
     }
 
+    /**
+     * §30: aynı {@code clientEventId} ile yazılmış kayıt varsa ve sefer + öğrenci + tür aynıysa onu döndürür
+     * (idempotent tekrar; diğer kurallara takılmaz). Kimlik başka bir kayıt için kullanılmışsa {@code 409}.
+     */
+    private Optional<AttendanceEvent> findByClientEventId(Trip trip, Long studentId, AttendanceEventType type,
+            AttendanceSubmission submission) {
+        if (submission.clientEventId() == null) {
+            return Optional.empty();
+        }
+        Optional<AttendanceEvent> existing = attendanceEventRepository.findByClientEventId(submission.clientEventId());
+        if (existing.isPresent() && !matches(existing.get(), trip, studentId, type)) {
+            throw new ConflictException("Bu clientEventId başka bir yoklama kaydı için kullanılmış.");
+        }
+        if (existing.isEmpty() && attendanceEventRepository.existsByClientEventIdIncludingVoided(submission.clientEventId())) {
+            throw new ConflictException("Bu yoklama kaydı yönetici düzeltmesiyle geçersiz sayılmış; yeniden gönderilmez.");
+        }
+        return existing;
+    }
+
+    private static boolean matches(AttendanceEvent event, Trip trip, Long studentId, AttendanceEventType type) {
+        return !event.isCorrection()
+                && event.getTrip().getId().equals(trip.getId())
+                && event.getStudent().getId().equals(studentId)
+                && event.getEventType() == type;
+    }
+
+    /**
+     * Sefer durumu (§10/§30) ve {@code recordedAt} kuralları; kaydın yazılacağı anı döndürür ({@code recordedAt}
+     * yoksa sunucu saati).
+     */
+    private Instant resolveRecordedAt(Trip trip, AttendanceSubmission submission) {
+        Instant now = clock.instant();
+        assertTripAcceptsAttendance(trip, submission, now);
+        Instant recordedAt = submission.recordedAt();
+        if (recordedAt == null) {
+            return now;
+        }
+        if (recordedAt.isAfter(now.plus(MAX_FUTURE_SKEW))) {
+            throw new BadRequestException("recordedAt gelecekte olamaz.");
+        }
+        if (trip.getStartedAt() != null && recordedAt.isBefore(trip.getStartedAt().minus(MAX_BEFORE_START))) {
+            throw new BadRequestException("recordedAt seferin başlangıcından önce olamaz.");
+        }
+        if (trip.getStatus() == TripStatus.COMPLETED && trip.getCompletedAt() != null
+                && recordedAt.isAfter(trip.getCompletedAt())) {
+            throw new BadRequestException("recordedAt seferin bitişinden sonra olamaz.");
+        }
+        return recordedAt;
+    }
+
     private AttendanceEvent saveEvent(Trip trip, Student student, AttendanceEventType type, String reason,
-            AuthenticatedUser principal) {
+            Instant recordedAt, AttendanceSubmission submission, AuthenticatedUser principal) {
         AttendanceEvent event = new AttendanceEvent();
         event.setTrip(trip);
         event.setStudent(student);
         event.setEventType(type);
-        event.setRecordedAt(Instant.now());
+        event.setRecordedAt(recordedAt);
+        event.setClientEventId(submission.clientEventId());
         event.setRecordedBy(userRepository.getReferenceById(principal.getUserId()));
         event.setReason(reason);
         event.setCorrection(false);
@@ -244,6 +339,32 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
         boolean morning = trip.getDirection() == RouteDirection.MORNING;
         String title;
         String body;
+        if (trip.getStatus() != TripStatus.IN_PROGRESS) {
+            // §30 geç gönderilen kayıt (sefer kapandıktan sonra telefondan geldi): gerçek saatiyle, geçmiş zamanla.
+            String at = TripLabels.time(java.time.LocalTime.ofInstant(event.getRecordedAt(), java.time.ZoneId.of("Europe/Istanbul")));
+            switch (event.getEventType()) {
+                case BOARDING -> {
+                    title = "Servise bindi";
+                    body = name + " saat " + at + "'de servise binmişti (" + route + "). Kayıt bağlantı gelince iletildi.";
+                }
+                case DROPOFF -> {
+                    title = morning ? "Okula ulaştı" : "Eve bırakıldı";
+                    body = name + " saat " + at + "'de " + (morning ? "okula ulaşmıştı" : "evine bırakılmıştı") + " ("
+                            + route + "). Kayıt bağlantı gelince iletildi.";
+                }
+                case ABSENCE -> {
+                    title = "Servise binmedi";
+                    body = name + " " + TripLabels.direction(trip.getDirection()).toLowerCase(java.util.Locale.forLanguageTag("tr"))
+                            + " seferinde servise binmemişti (" + route + "). Kayıt bağlantı gelince iletildi.";
+                }
+                default -> {
+                    return;
+                }
+            }
+            notificationService.notify(audienceResolver.familyUsersOfStudent(student), NotificationCategory.ATTENDANCE,
+                    title, body, "attendance-event:" + event.getId(), NotificationLinks.MY_SERVICE);
+            return;
+        }
         switch (event.getEventType()) {
             case BOARDING -> {
                 title = "Servise bindi";
@@ -290,10 +411,16 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
     /**
      * Canlı yoklama yalnızca yoldaki ({@code IN_PROGRESS}) seferde girilir (arayüz kuralı F-9 ile aynı).
      * Planlanan, tamamlanan veya iptal edilen seferdeki değişiklikler yoklama düzeltme talebi akışından
-     * (ADMIN onaylı, denetim kayıtlı) yapılır.
+     * (ADMIN onaylı, denetim kayıtlı) yapılır. Sprint 10 (§30) istisnası: {@code clientEventId} ve
+     * {@code recordedAt} birlikte verilmişse telefonda bekleyen kayıt, sefer bitişinden itibaren 12 saat içinde
+     * {@code COMPLETED} sefere de yazılabilir.
      */
-    private void assertTripInProgress(Trip trip) {
-        if (trip.getStatus() != TripStatus.IN_PROGRESS) {
+    private void assertTripAcceptsAttendance(Trip trip, AttendanceSubmission submission, Instant now) {
+        boolean lateSync = trip.getStatus() == TripStatus.COMPLETED
+                && submission.offline()
+                && trip.getCompletedAt() != null
+                && !now.isAfter(trip.getCompletedAt().plus(LATE_SYNC_WINDOW));
+        if (trip.getStatus() != TripStatus.IN_PROGRESS && !lateSync) {
             throw new ConflictException("Yoklama yalnızca yoldaki (başlamış) seferde girilebilir. Geçmiş seferler için "
                     + "yoklama düzeltme talebi açın.");
         }

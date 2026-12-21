@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -27,6 +28,15 @@ public interface AttendanceEventRepository extends JpaRepository<AttendanceEvent
 
     Optional<AttendanceEvent> findByTripIdAndStudentIdAndEventTypeAndCorrectionFalse(
             Long tripId, Long studentId, AttendanceEventType eventType);
+
+    /** Sprint 10 (§30): idempotent tekrar gönderimde mevcut (voided olmayan) kaydı bulur. */
+    Optional<AttendanceEvent> findByClientEventId(UUID clientEventId);
+
+    /** Voided (düzeltmeyle geçersiz sayılmış) kayıtlar dahil: aynı kimlik bir daha kullanılamaz (V27 tekil indeks). */
+    @org.springframework.data.jpa.repository.Query(value = "SELECT EXISTS (SELECT 1 FROM attendance_event "
+            + "WHERE client_event_id = :clientEventId)", nativeQuery = true)
+    boolean existsByClientEventIdIncludingVoided(@org.springframework.data.repository.query.Param("clientEventId")
+            UUID clientEventId);
 
     List<AttendanceEvent> findByStudentIdAndRecordedAtBetween(Long studentId, Instant from, Instant to);
 
