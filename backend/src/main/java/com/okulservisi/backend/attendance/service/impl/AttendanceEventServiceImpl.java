@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -59,6 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
  * TripAccessGuard#assertStaffAssigned}, aksi halde 404).
  */
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class AttendanceEventServiceImpl implements AttendanceEventService {
 
@@ -94,6 +96,7 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
         }
         Student student = getRosterStudent(trip, studentId);
         Instant recordedAt = resolveRecordedAt(trip, submission);
+        assertNoAdminCorrection(trip, studentId);
 
         assertNoAbsenceConflict(tripId, studentId);
         assertNotAlreadyRecorded(tripId, studentId, AttendanceEventType.BOARDING);
@@ -114,6 +117,7 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
         }
         Student student = getRosterStudent(trip, studentId);
         Instant recordedAt = resolveRecordedAt(trip, submission);
+        assertNoAdminCorrection(trip, studentId);
 
         assertNoAbsenceConflict(tripId, studentId);
         assertBoardingExists(tripId, studentId);
@@ -135,6 +139,7 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
         }
         Student student = getRosterStudent(trip, studentId);
         Instant recordedAt = resolveRecordedAt(trip, submission);
+        assertNoAdminCorrection(trip, studentId);
 
         assertNoBoardingOrDropoffConflict(tripId, studentId);
         assertNotAlreadyRecorded(tripId, studentId, AttendanceEventType.ABSENCE);
@@ -294,8 +299,9 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
     private Instant resolveRecordedAt(Trip trip, AttendanceSubmission submission) {
         Instant now = clock.instant();
         assertTripAcceptsAttendance(trip, submission, now);
+        // §30: istemci saati yalnız gerçek bağlantısız gönderimde (clientEventId + recordedAt) dikkate alınır.
         Instant recordedAt = submission.recordedAt();
-        if (recordedAt == null) {
+        if (recordedAt == null || !submission.offline()) {
             return now;
         }
         if (recordedAt.isAfter(now.plus(MAX_FUTURE_SKEW))) {
@@ -423,6 +429,18 @@ public class AttendanceEventServiceImpl implements AttendanceEventService {
         if (trip.getStatus() != TripStatus.IN_PROGRESS && !lateSync) {
             throw new ConflictException("Yoklama yalnızca yoldaki (başlamış) seferde girilebilir. Geçmiş seferler için "
                     + "yoklama düzeltme talebi açın.");
+        }
+        if (lateSync) {
+            log.info("Geç yoklama gönderimi: trip={}, clientEventId={}", trip.getId(), submission.clientEventId());
+        }
+    }
+
+    /** §30: sefer kapandıktan sonra yöneticinin düzelttiği öğrenciye telefondan geç kayıt yazılamaz. */
+    private void assertNoAdminCorrection(Trip trip, Long studentId) {
+        if (trip.getStatus() != TripStatus.IN_PROGRESS
+                && attendanceEventRepository.existsCorrectedOrVoided(trip.getId(), studentId)) {
+            throw new ConflictException("Bu öğrencinin bu seferdeki yoklaması yönetici tarafından düzeltilmiş; "
+                    + "telefondan gelen geç kayıt kabul edilmez.");
         }
     }
 }

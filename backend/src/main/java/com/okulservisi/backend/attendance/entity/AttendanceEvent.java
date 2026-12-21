@@ -91,4 +91,8 @@ public class AttendanceEvent extends BaseAuditable {
      */
     @Column(name = "client_event_id")
     private UUID clientEventId;
+
+    /** V27 denetim: sunucuya ulaşma anı (DB varsayılanı {@code now()}); {@code recordedAt} istemciden gelebilir. */
+    @Column(name = "received_at", insertable = false, updatable = false)
+    private java.time.Instant receivedAt;
 }

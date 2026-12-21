@@ -701,7 +701,9 @@ davranış birebir eskisi gibidir):
   ve sefer + öğrenci + tür aynıysa yeni satır yazılmaz, mevcut kayıt `200` ile döner (ilk yazımda `201`;
   `clientEventId` olmayan istekler eskisi gibi `200`).
   Aynı `clientEventId` başka sefer/öğrenci/tür için kullanılmışsa `409`. Biçim bozuksa `400`.
-- `recordedAt` (ISO-8601 an): kaydın telefonda alındığı gerçek zaman. Yoksa sunucu saati. Sunucu saatinden
+- `recordedAt` (ISO-8601 an): kaydın telefonda alındığı gerçek zaman. Yalnız `clientEventId` ile birlikte
+  dikkate alınır; tek başına gelirse yok sayılır ve sunucu saati yazılır. Sunucuya ulaşma anı ayrıca `received_at`
+  sütununda (her zaman sunucu saati) tutulur. Sunucu saatinden
   2 dk'dan fazla ileride ise `400`; seferin `startedAt`'ından 5 dk'dan fazla önce ise `400`.
   Sefer `COMPLETED` ise `completedAt`'tan sonra olamaz (`400`).
 
@@ -710,6 +712,8 @@ Durum kuralı genişler: canlı yoklama yine yalnız `IN_PROGRESS` seferde giril
 `recordedAt ≤ completedAt` olmak şartıyla kabul edilir (telefonda bekleyen kayıt geç gönderildi). Diğer
 durumlarda (`PLANNED`, `CANCELLED`, 12 saat geçmiş) mevcut `409` mesajı. Diğer §10 kuralları (inişten önce
 biniş, devamsızlık ↔ biniş çelişkisi, unique) aynen geçerlidir; idempotent tekrar bu kontrollere takılmaz.
+Sefer kapandıktan sonraki geç kayıt, o sefer + öğrenci için yönetici düzeltmesi (düzeltme kaydı ya da geçersiz
+sayılmış kayıt) varsa `409` alır; geç kayıtlar sunucu günlüğüne yazılır.
 
 - Yanıt gövdesi değişmez; `AttendanceEventResponse`'a `clientEventId` (veya `null`) eklenir.
 - Bildirim: geç gönderilen kayıt da §28 ATTENDANCE bildirimini üretir (olay anahtarı aynı, tekrar etmez);

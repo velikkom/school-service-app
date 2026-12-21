@@ -32,6 +32,13 @@ public interface AttendanceEventRepository extends JpaRepository<AttendanceEvent
     /** Sprint 10 (§30): idempotent tekrar gönderimde mevcut (voided olmayan) kaydı bulur. */
     Optional<AttendanceEvent> findByClientEventId(UUID clientEventId);
 
+    /** Voided dahil: o sefer + öğrenci için yönetici düzeltmesi (düzeltme kaydı ya da geçersiz sayılmış kayıt) var mı. */
+    @org.springframework.data.jpa.repository.Query(value = "SELECT EXISTS (SELECT 1 FROM attendance_event "
+            + "WHERE trip_id = :tripId AND student_id = :studentId AND (is_correction OR voided_at IS NOT NULL))",
+            nativeQuery = true)
+    boolean existsCorrectedOrVoided(@org.springframework.data.repository.query.Param("tripId") Long tripId,
+            @org.springframework.data.repository.query.Param("studentId") Long studentId);
+
     /** Voided (düzeltmeyle geçersiz sayılmış) kayıtlar dahil: aynı kimlik bir daha kullanılamaz (V27 tekil indeks). */
     @org.springframework.data.jpa.repository.Query(value = "SELECT EXISTS (SELECT 1 FROM attendance_event "
             + "WHERE client_event_id = :clientEventId)", nativeQuery = true)

@@ -145,13 +145,17 @@ class OfflineAttendanceTest extends AbstractOperationsTest {
     }
 
     @Test
-    void recordedAtAlone_onLiveTrip_isStored_andReturns200() {
+    void recordedAtAlone_onLiveTrip_isIgnored_serverTimeUsed() {
         Scenario s = liveScenario(LocalDate.of(2027, 4, 3));
         Instant at = now().minus(Duration.ofMinutes(20));
+        Instant before = now();
         ResponseEntity<AttendanceEventResponse> r =
                 post(s, "boardings", body(s.student.getId(), null, at), auth(s.driver.getUser()));
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(r.getBody().recordedAt()).isEqualTo(at);
+        // Güvenlik: istemci saati yalnız clientEventId ile birlikte (gerçek bağlantısız gönderim) kabul edilir.
+        assertThat(r.getBody().recordedAt()).isAfterOrEqualTo(before.minusSeconds(1));
+        var stored = attendanceEventRepository.findById(r.getBody().id()).orElseThrow();
+        assertThat(stored.getReceivedAt()).isNotNull();
         assertThat(r.getBody().clientEventId()).isNull();
     }
 
@@ -291,9 +295,7 @@ class OfflineAttendanceTest extends AbstractOperationsTest {
                 body(s.student.getId(), UUID.randomUUID(), now().plus(Duration.ofMinutes(5))), hostess);
         assertThat(future.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(future.getBody().message()).isEqualTo("recordedAt gelecekte olamaz.");
-        // Kimliksiz gönderimde de aynı kural.
-        assertThat(postError(s, "boardings", body(s.student.getId(), null, now().plus(Duration.ofMinutes(5))), hostess)
-                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        // Kimliksiz gönderimde recordedAt hiç dikkate alınmaz (bkz. recordedAtAlone_onLiveTrip_isIgnored_serverTimeUsed).
 
         ResponseEntity<ApiError> tooEarly = postError(s, "boardings",
                 body(s.student.getId(), UUID.randomUUID(), startedAt.minus(Duration.ofMinutes(6))), hostess);
@@ -551,6 +553,26 @@ class OfflineAttendanceTest extends AbstractOperationsTest {
         ResponseEntity<ApiError> replay = postError(s, "boardings", body(s.student.getId(), id, now()), hostess);
         assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(replay.getBody().message()).contains("yönetici düzeltmesiyle geçersiz sayılmış");
+    }
+
+
+    @Test
+    void lateSync_afterAdminCorrection_isRejected() {
+        Instant completedAt = now().minus(Duration.ofHours(1));
+        Scenario s = scenario(RouteDirection.MORNING, LocalDate.of(2027, 4, 23));
+        setTripState(s, TripStatus.COMPLETED, completedAt.minus(Duration.ofMinutes(50)), completedAt);
+        HttpHeaders hostess = auth(s.hostess.getUser());
+        // Yönetici sefer kapandıktan sonra bu öğrencinin kaydını düzeltmiş (geçersiz sayılmış kayıt).
+        Long eventId = post(s, "boardings", body(s.student.getId(), UUID.randomUUID(), completedAt.minusSeconds(600)),
+                hostess).getBody().id();
+        var event = attendanceEventRepository.findById(eventId).orElseThrow();
+        event.setVoidedAt(now());
+        attendanceEventRepository.save(event);
+
+        ResponseEntity<ApiError> late = postError(s, "absences",
+                body(s.student.getId(), UUID.randomUUID(), completedAt.minusSeconds(300)), hostess);
+        assertThat(late.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(late.getBody().message()).contains("yönetici tarafından düzeltilmiş");
     }
 
 }
