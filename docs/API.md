@@ -627,7 +627,7 @@ velinin haritasında yalnız kendi çocuğunun durağı; school* üçlüsü V23:
   link }`. `category` ∈ `TRIP_STATUS`, `APPROACH`, `ATTENDANCE`, `OPERATIONS`, `REQUESTS`, `ANNOUNCEMENT`,
   `REMINDER`, `OTHER` (eski kayıtlar `OTHER`). `link` uygulama içi yol (`/seferler/28`, `/servisim` gibi) veya
   `null`. Mevcut §21 olayları da uygun kategori/link ile yazılır (iptal/saat/araç/personel → `OPERATIONS`,
-  talepler → `REQUESTS`, duyuru → `ANNOUNCEMENT`).
+  talepler → `REQUESTS`, duyuru → `ANNOUNCEMENT`; duyurunun `link`'i `/bildirimler`).
 - Yeni `GET /api/notifications/unread-count` → `{ count }` (kendi okunmamış IN_APP) ve yeni
   `POST /api/notifications/read-all` → `{ updated }` (kendi okunmamışları, IN_APP + EMAIL; idempotent). Tüm roller.
 - Yeni olaylar (IN_APP; işlemle aynı transaction; §21 `event_key` ile tekrar etmez):

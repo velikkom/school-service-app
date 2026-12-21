@@ -298,7 +298,7 @@ class PushDispatchTest extends AbstractOperationsTest {
         assertThat(m.highUrgency()).isFalse();
         assertThat(payload(m)).containsEntry("category", "ANNOUNCEMENT").containsEntry("title", "Duyuru başlığı")
                 .containsEntry("body", "Yarın tatil");
-        assertThat(payload(m)).containsKey("link");
+        assertThat(payload(m)).containsEntry("link", "/bildirimler");
     }
 
     // ---------------------------------------------------------------- doğrudan dispatch: kurallar

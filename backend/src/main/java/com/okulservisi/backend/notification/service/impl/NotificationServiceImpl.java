@@ -8,6 +8,7 @@ import com.okulservisi.backend.notification.entity.Notification;
 import com.okulservisi.backend.notification.entity.NotificationCategory;
 import com.okulservisi.backend.notification.entity.NotificationChannel;
 import com.okulservisi.backend.notification.repository.NotificationRepository;
+import com.okulservisi.backend.notification.service.NotificationLinks;
 import com.okulservisi.backend.notification.service.NotificationMailService;
 import com.okulservisi.backend.notification.service.InAppNotificationsCreatedEvent;
 import com.okulservisi.backend.notification.service.NotificationService;
@@ -138,6 +139,8 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setBody(body);
         notification.setRead(false);
         notification.setCategory(NotificationCategory.ANNOUNCEMENT);
+        // Duyurunun ayrı bir ekranı yok: tıklanınca (zil / anlık bildirim) bildirim listesi açılır.
+        notification.setLink(NotificationLinks.NOTIFICATIONS);
         return notificationRepository.save(notification);
     }
 
