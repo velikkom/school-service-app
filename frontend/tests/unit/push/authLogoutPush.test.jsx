@@ -69,3 +69,28 @@ describe("AuthProvider.logout — Sprint 9 cihaz aboneliği", () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 });
+
+describe("AuthProvider.logout — çıkış sırasında 401", () => {
+  it("çıkış sırasında gelen 401 'oturum doldu' yönlendirmesi yapmaz; normalde yapar", async () => {
+    unsubscribeThisDevice.mockResolvedValue(false);
+    authService.logout.mockResolvedValue(undefined);
+    window.history.replaceState(null, "", "/profil");
+    const { result } = renderAuth();
+
+    // Normal durumda 401 → /login?…&expired=1
+    act(() => {
+      window.dispatchEvent(new CustomEvent("ssp:unauthorized"));
+    });
+    expect(router.replace).toHaveBeenCalledWith(expect.stringContaining("expired=1"));
+    router.replace.mockClear();
+
+    await act(async () => {
+      await result.current.logout();
+    });
+    act(() => {
+      window.dispatchEvent(new CustomEvent("ssp:unauthorized"));
+    });
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith("/");
+  });
+});

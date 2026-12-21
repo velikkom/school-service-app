@@ -34,7 +34,8 @@ public interface AttendanceEventRepository extends JpaRepository<AttendanceEvent
 
     /** Voided dahil: o sefer + öğrenci için yönetici düzeltmesi (düzeltme kaydı ya da geçersiz sayılmış kayıt) var mı. */
     @org.springframework.data.jpa.repository.Query(value = "SELECT EXISTS (SELECT 1 FROM attendance_event "
-            + "WHERE trip_id = :tripId AND student_id = :studentId AND (is_correction OR voided_at IS NOT NULL))",
+            + "WHERE trip_id = :tripId AND student_id = :studentId "
+            + "AND (is_correction OR voided_at IS NOT NULL OR created_by_correction_id IS NOT NULL))",
             nativeQuery = true)
     boolean existsCorrectedOrVoided(@org.springframework.data.repository.query.Param("tripId") Long tripId,
             @org.springframework.data.repository.query.Param("studentId") Long studentId);

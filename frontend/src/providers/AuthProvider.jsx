@@ -35,6 +35,8 @@ export default function AuthProvider({ children }) {
 
   const user = meQuery.data ?? null;
   const lastUserId = useRef(null);
+  // Çıkış sırasında temizlenen önbelleğin tetiklediği 401'ler "oturum doldu" yönlendirmesine dönüşmesin.
+  const loggingOut = useRef(false);
 
   useEffect(() => {
     const id = user?.id ?? null;
@@ -53,7 +55,7 @@ export default function AuthProvider({ children }) {
 
   useEffect(() => {
     function onUnauthorized() {
-      if (isPublicPath(window.location.pathname)) return;
+      if (loggingOut.current || isPublicPath(window.location.pathname)) return;
       resetSession();
       const from = `${window.location.pathname}${window.location.search}`;
       const target = `/login?from=${encodeURIComponent(from)}&expired=1`;
@@ -73,6 +75,11 @@ export default function AuthProvider({ children }) {
   // akışlar (ör. şifre değişikliği) { to: "/login" } verir. onClick olayı argüman olarak gelirse yok sayılır.
   const logout = useCallback(async (options) => {
     const to = typeof options?.to === "string" ? options.to : "/";
+    loggingOut.current = true;
+    // Hedef sayfa yüklenene kadar gelen 401'ler yok sayılır; sonra bayrak kalkar (aynı sekmede yeniden giriş).
+    setTimeout(() => {
+      loggingOut.current = false;
+    }, 10_000);
     // Paylaşılan cihazda bir sonraki hesap öncekinin anlık bildirimlerini almasın (Sprint 9; hata fırlatmaz).
     await unsubscribeThisDevice({ deleteOnServer: pushService.unsubscribe });
     try {
