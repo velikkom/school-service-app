@@ -6,8 +6,8 @@ bırakıldı; "sen planla ve yap". Bu dört sprint canlı sunucu gerektirmez; he
 | Sprint | Konu | Durum |
 |---|---|---|
 | 10 | Sefer saati çakışma düzeltmesi + yoklamanın bağlantı yokken çalışması | Bitti, main'de (2026-12-22) |
-| 11 | Yönetici raporları (devam, dakiklik, doluluk, aylık özet, Excel) | Devam ediyor |
-| 12 | Ödeme hatırlatmaları (vade günü, yaklaşan/geciken aidat bildirimi, borçlu listesi) | Bekliyor |
+| 11 | Yönetici raporları (devam, dakiklik, doluluk, aylık özet, Excel) | Bitti, main'de (2026-12-23) |
+| 12 | Ödeme hatırlatmaları (vade günü, yaklaşan/geciken aidat bildirimi, borçlu listesi) | Devam ediyor |
 | 13 | Teknik borçlar ve bakım (bilinen kırılgan noktalar, bağımlılık güncellemeleri) | Bekliyor |
 
 Canlıya geçiş (Docker üretim imajları, Caddy + HTTPS, yedek/geri yükleme, kurulum rehberi) bu plandan
