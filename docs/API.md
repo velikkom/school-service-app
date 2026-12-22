@@ -796,6 +796,66 @@ Frontend (`/raporlar`, ADMIN): mevcut günlük özet + tahsilat sekmelerine "Dev
 sekmeleri; tarih aralığı (varsayılan bu ay) ve filtreler, sıralanabilir tablolar, ek bağımlılık olmadan CSS ile basit
 çubuk göstergeler (doluluk yüzdesi, devamsızlık oranı, gecikme), her sekmede "Excel'e aktar" (CSV indirir).
 
+## 32. Ödeme hatırlatmaları ve borçlu listesi (2026-12-23, Sprint 12, V28)
+
+### Ayarlar (§17'ye ek)
+`GET/PATCH /api/settings` iki alan daha taşır:
+- `paymentDueDay` (1–28 veya `null`): her dönemin (ayın) son ödeme günü. `null` → otomatik hatırlatmalar kapalı,
+  borçlu listesinde gecikme hesaplanmaz (`dueDate`/`daysOverdue` `null`).
+- `reminderDaysBefore` (0–10, varsayılan 3): son ödeme gününden kaç gün önce "yaklaşan" hatırlatma gider.
+- Aralık dışı değer → `400`. PATCH kuralı §17 ile aynı (gönderilmeyen alan değişmez); `paymentDueDay`'i
+  kapatmak için `"paymentDueDay": 0` gönderilir (0 → `null` saklanır).
+
+### Borç hesabı (tek kural, her yerde aynı)
+- Öğrenci bakiyesi = tahakkuklar − `COMPLETED` ödemeler (§13 ile aynı).
+- Ödemeler tahakkuklara **en eski dönemden başlayarak** dağıtılır (FIFO). Tamamen karşılanmamış dönemler
+  "ödenmemiş"tir; her birinin kalan tutarı ayrı hesaplanır.
+- Bir dönemin son ödeme tarihi = o dönemin `paymentDueDay`'i (`YYYY-MM-<gün>`). Bugün (Europe/Istanbul) bu
+  tarihten **sonra** ise dönem gecikmiştir. Son gün içinde gecikme yoktur.
+- `overdueAmount` = gecikmiş dönemlerin kalan toplamı; `daysOverdue` = bugün − en eski gecikmiş dönemin son ödeme
+  tarihi (gün); gecikme yoksa 0.
+
+### Otomatik hatırlatmalar (zamanlayıcı)
+Her gün 10:00 (Europe/Istanbul) çalışır; `paymentDueDay` `null` ise hiçbir şey yapmaz. Alıcılar: öğrencinin aktif
+veli bağı olan ve hesabı aktif velileri. Kategori `REMINDER`, link `/odemeler`. Uygulama içi + telefon bildirimi
+(§28/§29 kuralları ve tercihleri geçerli). Tutar ve adres bildirim metnine **yazılmaz** (telefon kilit ekranında
+görünür); metin öğrencinin adını ve dönemi içerir.
+- **Yaklaşan:** bugün, son ödeme tarihinden `reminderDaysBefore` gün önce ile son gün arasındaysa ve dönemin kalanı
+  > 0 ise → "Servis ücreti hatırlatması": "<Ad> için <Ay Yıl> servis ücretinin son ödeme günü <gün Ay>." Olay
+  anahtarı `pay-due:<studentId>:<period>` (her öğrenci-dönem-veli için bir kez; sunucu birkaç gün kapalı kalsa da
+  pencere içinde yetişir).
+- **Gecikti:** dönem gecikmişse ve kalan > 0 ise → "Ödeme gecikti": "<Ad> için <Ay Yıl> servis ücretinin son ödeme
+  günü geçti. Ödeme yaptıysanız bu mesajı dikkate almayın." Anahtar `pay-late:<studentId>:<period>` (bir kez).
+  Yalnız son ödeme tarihi son 45 gün içinde olan dönemler için gönderilir (ayar ilk açıldığında eski borçlar için
+  toplu bildirim yağmaz).
+- Sözleşmesi bitmiş/pasif öğrencinin borcu varsa da gönderilir (borç sürer). Velisi olmayan öğrenci atlanır.
+
+### `GET /api/billing/debtors?minDaysOverdue?&schoolId?&q?&format?` — ADMIN
+Bakiyesi > 0 olan öğrenciler → `{ asOf, dueDay, totals: { students, balance, overdueAmount }, rows: [{ studentId,
+fullName, schoolName, parents: [{ parentId, fullName, phone }], balance, overdueAmount, unpaidPeriods: ["2026-11",
+..], oldestUnpaidPeriod, dueDate, daysOverdue, lastReminderAt }] }`
+- Tutarlar 2 ondalıklı metin (§13 gibi). `lastReminderAt`: o öğrenci için velilere gönderilmiş son ödeme
+  hatırlatmasının (otomatik veya elle) zamanı, yoksa `null`.
+- Sıra: `daysOverdue` azalan, `overdueAmount` azalan, ad. `minDaysOverdue` (≥0) süzer; `q` öğrenci/veli adında
+  arar (büyük/küçük harf duyarsız, Türkçe); `schoolId` okul.
+- `format=csv` → §31 CSV kuralları, dosya `borclu-veliler-<YYYY-MM-DD>.csv`, başlık
+  `Öğrenci ID;Öğrenci;Okul;Veliler;Telefon;Bakiye;Geciken tutar;Ödenmemiş dönemler;En eski dönem;Gecikme (gün);Son hatırlatma`.
+
+### `POST /api/billing/debtors/reminders` `{ studentIds: [..] }` — ADMIN, "tek tıkla hatırlat"
+1–200 öğrenci (boş/fazla `400`). Her öğrenci için bakiyesi > 0 ise velilerine elle hatırlatma gider:
+"Servis ücreti hatırlatması": "<Ad> için ödenmemiş servis ücretiniz bulunuyor. Ayrıntılar Ödemeler sayfasında."
+Anahtar `pay-manual:<studentId>:<YYYY-MM-DD>` → aynı öğrenciye günde bir kez.
+→ `200 { sent: [studentId..], skipped: [{ studentId, reason }], recipientCount }`; `reason` ∈ `NO_DEBT`,
+`NO_PARENT`, `ALREADY_SENT_TODAY`, `NOT_FOUND`. Hepsi atlansa da `200`.
+
+Frontend:
+- `/ayarlar`: "Ödeme" bölümü — son ödeme günü (boş = kapalı) ve kaç gün önce hatırlatılacağı.
+- `/odemeler` (ADMIN) içinde ya da yeni "Borçlu veliler" sekmesi/sayfası: liste, filtreler, satır başına "Hatırlat",
+  seçilenlere toplu "Hatırlat", "Excel'e aktar"; son hatırlatma zamanı görünür.
+- Veli `/odemeler`: gecikmiş dönem varsa üstte uyarı (mevcut ekstre verisinden; ek uç yok) — son ödeme günü
+  ayarlıysa "Son ödeme günü: ayın X'i" bilgisi. Bunun için `GET /api/students/{id}/statement` yanıtına
+  `paymentDueDay` (null olabilir) ve `overdueAmount`, `daysOverdue` alanları eklenir (yalnız ek alan).
+
 ## Sözleşme değişiklik günlüğü
 | Tarih | Değişiklik | Gerekçe |
 |---|---|---|
@@ -823,3 +883,4 @@ sekmeleri; tarih aralığı (varsayılan bu ay) ve filtreler, sıralanabilir tab
 | 2026-12-20 | §29 Web Push (`/api/push/config`, `/api/push/subscriptions`) ve `/api/notification-preferences` (V26) | Kullanıcı talebi: bildirimler telefona da gelsin (Sprint 9) |
 | 2026-12-21 | §9 sefer çakışma aralığı planlanan çıkıştan + güzergâh süresi; §10/§30 `clientEventId`/`recordedAt`, idempotent ve geç gönderilen yoklama (V27) | Sprint 10: Sprint 8 denemesinde bulunan çakışma hatası; şoför/hostes yoklaması çekmeyen yerde kaybolmasın |
 | 2026-12-22 | §31 yönetici raporları: devam, dakiklik, doluluk, aylık özet; `format=csv` | Sprint 11: yönetici raporları ve Excel'e aktarma |
+| 2026-12-23 | §32 ödeme hatırlatmaları, borçlu listesi; §17 ayarlara `paymentDueDay`/`reminderDaysBefore`; §13 ekstreye gecikme alanları | Sprint 12 |
