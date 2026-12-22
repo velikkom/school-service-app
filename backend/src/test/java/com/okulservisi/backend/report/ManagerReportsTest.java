@@ -890,7 +890,7 @@ class ManagerReportsTest extends AbstractIntegrationTest {
         List<String> lines = csvLines(response.getBody());
         assertThat(lines).containsExactly(
                 "Öğrenci ID;Ad Soyad;Okul;Güzergâhlar;Sefer;Bindi;Gelmedi;Kayıt yok;Devamsızlık oranı",
-                s + ";\"'=HYPERLINK(\"\"x\"\") " + u + "\";\"Okul; A " + u + "\";CA " + u + ", CB " + u
+                s + ";\"'=HYPERLINK(\"\"x\"\") " + u + "\";\"Okul; A " + u + "\";\"CA " + u + ", CB " + u + "\""
                         + ";2;1;1;0;0,5000",
                 minus + ";'-Eksi " + u + ";;CA " + u + ";1;1;0;0;0,0000");
 

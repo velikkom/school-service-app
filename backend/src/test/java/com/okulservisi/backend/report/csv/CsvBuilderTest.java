@@ -69,7 +69,11 @@ class CsvBuilderTest {
         assertThat(CsvBuilder.escapeText("Ali = Veli")).isEqualTo("Ali = Veli");
         assertThat(CsvBuilder.escapeText("a-b")).isEqualTo("a-b");
         assertThat(CsvBuilder.escapeText("")).isEqualTo("");
-        assertThat(CsvBuilder.escapeText(" =x")).isEqualTo(" =x");
+        assertThat(CsvBuilder.escapeText(" =x")).as("baştaki boşluk atlanır").isEqualTo("' =x");
+        assertThat(CsvBuilder.escapeText("\u00A0+x")).isEqualTo("'\u00A0+x");
+        assertThat(CsvBuilder.escapeText("\uFF1D1+1")).as("tam genişlikli =").isEqualTo("'\uFF1D1+1");
+        assertThat(CsvBuilder.escapeText("\nX")).isEqualTo("\"'\nX\"");
+        assertThat(CsvBuilder.escapeText("   ")).isEqualTo("   ");
     }
 
     @Test
@@ -79,7 +83,8 @@ class CsvBuilderTest {
         assertThat(CsvBuilder.escapeText("line1\nline2")).isEqualTo("\"line1\nline2\"");
         assertThat(CsvBuilder.escapeText("line1\r\nline2")).isEqualTo("\"line1\r\nline2\"");
         assertThat(CsvBuilder.escapeText("=a;b")).isEqualTo("\"'=a;b\"");
-        assertThat(CsvBuilder.escapeText("a,b")).as("virgül ayraç değil").isEqualTo("a,b");
+        assertThat(CsvBuilder.escapeText("a,b")).as("virgül de tırnaklanır (yerel ayar farkı)").isEqualTo("\"a,b\"");
+        assertThat(CsvBuilder.escapeText("Rota A, =HYPERLINK(1)")).isEqualTo("\"Rota A, =HYPERLINK(1)\"");
         assertThat(CsvBuilder.escapeText("Güzergâh İğdır")).isEqualTo("Güzergâh İğdır");
     }
 

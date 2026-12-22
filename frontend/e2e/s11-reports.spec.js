@@ -36,10 +36,10 @@ test("raporlar: ADMIN tüm sekmeleri açar ve devam raporunu CSV olarak indirir"
   const to = page.locator("#rep-range-to");
   const originalFrom = await from.inputValue();
   await from.fill("2099-01-01");
-  await expect(page.getByRole("alert")).toContainText("Başlangıç tarihi bitişten sonra olamaz.");
+  await expect(page.locator("#icerik").getByRole("alert")).toContainText("Başlangıç tarihi bitişten sonra olamaz.");
   await expect(page.getByRole("button", { name: "Excel'e aktar" })).toBeDisabled();
   await from.fill(originalFrom);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator("#icerik").getByRole("alert")).toHaveCount(0);
 
   // CSV indirme.
   const toValue = await to.inputValue();

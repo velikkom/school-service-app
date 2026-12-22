@@ -79,16 +79,38 @@ public final class CsvBuilder {
 
     static String escapeText(String raw) {
         String value = raw;
-        if (!value.isEmpty()) {
-            char first = value.charAt(0);
-            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
-                value = "'" + value;
-            }
+        if (startsLikeFormula(value)) {
+            value = "'" + value;
         }
-        if (value.indexOf(SEPARATOR) >= 0 || value.indexOf('"') >= 0 || value.indexOf('\r') >= 0
-                || value.indexOf('\n') >= 0) {
+        // ',' de tırnaklanır: virgül ayraçlı yerel ayarlı bir okuyucu hücreyi bölüp ortadaki parçayı formül sanmasın.
+        if (value.indexOf(SEPARATOR) >= 0 || value.indexOf(',') >= 0 || value.indexOf('"') >= 0
+                || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
             value = '"' + value.replace("\"", "\"\"") + '"';
         }
         return value;
+    }
+
+    /**
+     * Formül enjeksiyonu: baştaki boşluklar atlanınca ilk karakter = + - @ (tam genişlikli ＝ ＋ － ＠ dahil) ya da
+     * hücre başında TAB/CR/LF ise.
+     */
+    static boolean startsLikeFormula(String value) {
+        if (value.isEmpty()) {
+            return false;
+        }
+        char lead = value.charAt(0);
+        if (lead == '\t' || lead == '\r' || lead == '\n') {
+            return true;
+        }
+        int i = 0;
+        while (i < value.length() && (Character.isWhitespace(value.charAt(i)) || Character.isSpaceChar(value.charAt(i)))) {
+            i++;
+        }
+        if (i >= value.length()) {
+            return false;
+        }
+        char c = value.charAt(i);
+        return c == '=' || c == '+' || c == '-' || c == '@'
+                || c == '\uFF1D' || c == '\uFF0B' || c == '\uFF0D' || c == '\uFF20';
     }
 }

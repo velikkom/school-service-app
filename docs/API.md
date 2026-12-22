@@ -739,8 +739,9 @@ Hepsi `/api/reports/**` altında, SADECE ADMIN (RBAC satırı mevcut). Ortak kur
 - Yoklama hesabında geçersiz sayılmış (voided) kayıtlar yok sayılır; düzeltme kayıtları dahildir (güncel durum).
 - `format=csv` verilirse aynı veri CSV dosyası olarak döner (`text/csv; charset=UTF-8`, başta UTF-8 BOM, ayraç `;`,
   ondalık ayırıcı `,`, satır sonu CRLF, başlık satırı Türkçe). `Content-Disposition: attachment` ve dosya adı
-  `rapor-<tür>-<from>_<to>.csv` (aylıkta `rapor-aylik-<YYYY-MM>.csv`). Excel'de doğrudan açılır. Hücre `=`, `+`, `-`,
-  `@`, tab veya CR ile başlıyorsa başına `'` eklenir (CSV formül enjeksiyonu). Bilinmeyen `format` → `400`.
+  `rapor-<tür>-<from>_<to>.csv` (aylıkta `rapor-aylik-<YYYY-MM>.csv`). Excel'de doğrudan açılır. Hücre (baştaki boşluklar atlanınca) `=`, `+`, `-`,
+  `@` (tam genişlikli biçimleri dahil) ya da tab/CR/LF ile başlıyorsa başına `'` eklenir (CSV formül enjeksiyonu);
+  `;`, `,`, `"` veya satır sonu içeren hücreler tırnaklanır. Bilinmeyen `format` → `400`.
 
 ### `GET /api/reports/attendance?from=&to=&schoolId?&routeId?`
 Öğrenci bazında devam. Her gerçekleşen seferde, o seferin yolcu listesindeki (roster kuralı, §9) her öğrenci için
