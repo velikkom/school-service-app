@@ -726,6 +726,62 @@ sayılmış kayıt) varsa `409` alır; geç kayıtlar sunucu günlüğüne yazı
   (Sprint 5) ile birlikte tek şeritte "N kayıt telefonda bekliyor" gösterilir. Çıkışta kuyruk silinmez
   (kayıt kaybolmasın); başka kullanıcı girişinde o kullanıcıya ait olmayan kuyruk gönderilmez.
 
+## 31. Yönetici raporları (2026-12-22, Sprint 11; migration yok)
+
+Hepsi `/api/reports/**` altında, SADECE ADMIN (RBAC satırı mevcut). Ortak kurallar:
+- Tarihler `YYYY-MM-DD`, dahil (inclusive), Europe/Istanbul iş günü (`trip.business_date`). `from > to` veya aralık
+  366 günden uzun → `400`. Eksik zorunlu parametre → `400`. Bilinmeyen `schoolId`/`routeId`/`driverId` → boş sonuç
+  (404 değil).
+- Saatler yerel `HH:mm`. Gecikme dakikası = `startedAt` (yerel) − `plannedStartTime`, tam sayıya yuvarlanır; negatif
+  olabilir (erken çıkış). **Zamanında** = gecikme ≤ 5 dk; **geç** = > 5 dk. `plannedStartTime` yoksa gecikme `null` ve
+  zamanında/geç sayımlarına girmez.
+- "Gerçekleşen sefer" = `startedAt` dolu ve `status` ∈ {`IN_PROGRESS`, `COMPLETED`}. İptal edilenler ayrıca sayılır.
+- Yoklama hesabında geçersiz sayılmış (voided) kayıtlar yok sayılır; düzeltme kayıtları dahildir (güncel durum).
+- `format=csv` verilirse aynı veri CSV dosyası olarak döner (`text/csv; charset=UTF-8`, başta UTF-8 BOM, ayraç `;`,
+  ondalık ayırıcı `,`, satır sonu CRLF, başlık satırı Türkçe). `Content-Disposition: attachment` ve dosya adı
+  `rapor-<tür>-<from>_<to>.csv` (aylıkta `rapor-aylik-<YYYY-MM>.csv`). Excel'de doğrudan açılır. Hücre `=`, `+`, `-`,
+  `@`, tab veya CR ile başlıyorsa başına `'` eklenir (CSV formül enjeksiyonu). Bilinmeyen `format` → `400`.
+
+### `GET /api/reports/attendance?from=&to=&schoolId?&routeId?`
+Öğrenci bazında devam. Her gerçekleşen seferde, o seferin yolcu listesindeki (roster kuralı, §9) her öğrenci için
+sonuç: BOARDING (biniş var) → `boarded`, ABSENCE → `absent`, hiçbiri → `noRecord`.
+→ `{ from, to, totals: { students, trips, boarded, absent, noRecord, attendanceRate }, rows: [{ studentId, fullName,
+schoolName, routeNames: [..], trips, boarded, absent, noRecord, absenceRate }] }`
+- `absenceRate` = `absent / trips` (0–1, 4 basamak; `trips = 0` ise 0). `attendanceRate` = `boarded / trips` toplamı.
+- Sıra: `absenceRate` azalan, sonra `absent` azalan, sonra ad. Hiç sefere girmemiş öğrenci listelenmez.
+- `routeId` filtresi o güzergâhın seferleriyle sınırlar; `schoolId` öğrencinin okuluna göre süzer.
+
+### `GET /api/reports/punctuality?from=&to=&routeId?&driverId?`
+→ `{ from, to, summary: { totalTrips, startedCount, cancelledCount, notStartedCount, onTimeCount, lateCount,
+avgDelayMinutes }, byRoute: [{ routeId, routeName, trips, started, cancelled, onTime, late, avgDelayMinutes }],
+byDriver: [{ driverId, driverName, trips, started, cancelled, onTime, late, avgDelayMinutes }], trips: [{ tripId,
+businessDate, routeName, direction, driverName, plannedStartTime, startedTime, delayMinutes, status }] }`
+- `totalTrips` tüm seferler (iptal dahil); `notStartedCount` = `PLANNED` kalanlar. `avgDelayMinutes` yalnız gecikmesi
+  hesaplanabilen gerçekleşen seferler üzerinden (1 ondalık; yoksa `null`).
+- `trips` tarih + planlanan saate göre sıralı, en çok 2000 satır (fazlası kesilir, `truncated: true` eklenir).
+- CSV: `trips` satırları.
+
+### `GET /api/reports/occupancy?from=&to=&routeId?`
+→ `{ from, to, routes: [{ routeId, routeName, direction, assigned, capacity, loadPercent, trips, avgBoarded,
+maxBoarded }] }`
+- `assigned` = `to` tarihinde güzergâhın aktif atama sayısı (o yön). `capacity` = aralıktaki en son seferin aracının
+  kapasitesi; aralıkta sefer yoksa güzergâhın en son seferinin aracı; hiç yoksa `null`. `loadPercent` = `assigned /
+  capacity × 100` (tam sayı; kapasite yoksa `null`). `avgBoarded` (1 ondalık) / `maxBoarded`: gerçekleşen seferlerde
+  biniş sayısı. Yalnız aktif güzergâhlar; `loadPercent` azalan sıralı (null en sonda).
+- CSV: `routes` satırları.
+
+### `GET /api/reports/monthly-summary?month=YYYY-MM`
+→ `{ month, operations: { totalTrips, completed, cancelled, onTime, late, avgDelayMinutes, boarded, absent,
+attendanceRate }, finance: { charged, collected, byMethod: [{ method, amount }], receivableTotal },
+topAbsentees: [attendance satırı, en çok 5, `absent > 0` olanlar] }`
+- `charged` = o ayın (`monthly_charge.period`) tahakkuk toplamı; `collected` = ay içindeki `COMPLETED` ödemeler;
+  `receivableTotal` = rapor anındaki toplam alacak (§14 receivables ile aynı). Tutarlar 2 ondalık.
+- Geçersiz `month` → `400`. CSV: "Bölüm;Kalem;Değer" biçiminde anahtar-değer satırları.
+
+Frontend (`/raporlar`, ADMIN): mevcut günlük özet + tahsilat sekmelerine "Devam", "Dakiklik", "Doluluk", "Aylık özet"
+sekmeleri; tarih aralığı (varsayılan bu ay) ve filtreler, sıralanabilir tablolar, ek bağımlılık olmadan CSS ile basit
+çubuk göstergeler (doluluk yüzdesi, devamsızlık oranı, gecikme), her sekmede "Excel'e aktar" (CSV indirir).
+
 ## Sözleşme değişiklik günlüğü
 | Tarih | Değişiklik | Gerekçe |
 |---|---|---|
@@ -752,3 +808,4 @@ sayılmış kayıt) varsa `409` alır; geç kayıtlar sunucu günlüğüne yazı
 | 2026-12-20 | §28 bildirim kategorisi/link, `read-all`, sefer/yaklaşma/yoklama/personel/yönetici bildirim olayları (V25) | Kullanıcı talebi: veliye ve şoför/hostes/admine bildirim servisi (Sprint 8) |
 | 2026-12-20 | §29 Web Push (`/api/push/config`, `/api/push/subscriptions`) ve `/api/notification-preferences` (V26) | Kullanıcı talebi: bildirimler telefona da gelsin (Sprint 9) |
 | 2026-12-21 | §9 sefer çakışma aralığı planlanan çıkıştan + güzergâh süresi; §10/§30 `clientEventId`/`recordedAt`, idempotent ve geç gönderilen yoklama (V27) | Sprint 10: Sprint 8 denemesinde bulunan çakışma hatası; şoför/hostes yoklaması çekmeyen yerde kaybolmasın |
+| 2026-12-22 | §31 yönetici raporları: devam, dakiklik, doluluk, aylık özet; `format=csv` | Sprint 11: yönetici raporları ve Excel'e aktarma |
