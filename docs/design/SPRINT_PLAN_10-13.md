@@ -5,8 +5,8 @@ bırakıldı; "sen planla ve yap". Bu dört sprint canlı sunucu gerektirmez; he
 
 | Sprint | Konu | Durum |
 |---|---|---|
-| 10 | Sefer saati çakışma düzeltmesi + yoklamanın bağlantı yokken çalışması | Bitti (branch `feat/sprint10-saha-dayanikliligi`, main onayı bekliyor; 2026-12-21) |
-| 11 | Yönetici raporları (devam, dakiklik, doluluk, aylık özet, Excel) | Bekliyor |
+| 10 | Sefer saati çakışma düzeltmesi + yoklamanın bağlantı yokken çalışması | Bitti, main'de (2026-12-22) |
+| 11 | Yönetici raporları (devam, dakiklik, doluluk, aylık özet, Excel) | Devam ediyor |
 | 12 | Ödeme hatırlatmaları (vade günü, yaklaşan/geciken aidat bildirimi, borçlu listesi) | Bekliyor |
 | 13 | Teknik borçlar ve bakım (bilinen kırılgan noktalar, bağımlılık güncellemeleri) | Bekliyor |
 
