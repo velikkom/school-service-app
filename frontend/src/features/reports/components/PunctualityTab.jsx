@@ -76,7 +76,7 @@ export default function PunctualityTab({ params, enabled, onExport, exporting })
 
       {enabled && query.data && (
         <>
-          <div className="grid-2">
+          <div className="stack-lg">
             <Card title="Güzergâha göre">
               <ReportTable rows={query.data.byRoute} columns={routeColumns} dataKey="routeId" ariaLabel="Güzergâha göre dakiklik" />
             </Card>

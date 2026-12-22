@@ -316,6 +316,10 @@
 
 // ── Tablo ─────────────────────────────────────────────────
 .table {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+
   :global(.p-datatable-wrapper) {
     overflow-x: auto;
   }
