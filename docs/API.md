@@ -778,6 +778,19 @@ topAbsentees: [attendance satırı, en çok 5, `absent > 0` olanlar] }`
   `receivableTotal` = rapor anındaki toplam alacak (§14 receivables ile aynı). Tutarlar 2 ondalık.
 - Geçersiz `month` → `400`. CSV: "Bölüm;Kalem;Değer" biçiminde anahtar-değer satırları.
 
+Uygulama notları (2026-12-22, backend teslimi):
+- Tutarlar (`charged`, `collected`, `byMethod[].amount`, `receivableTotal`) diğer finans uçları gibi 2 ondalıklı
+  metin (`"2500.50"`); oranlar ve ortalamalar (`attendanceRate`, `absenceRate`, `avgDelayMinutes`, `avgBoarded`) JSON
+  sayı. `format` boş veya `json` → JSON.
+- Devam `totals.trips` = öğrenci-sefer sayısı (satırların `trips` toplamı), farklı sefer sayısı değil; böylece
+  `boarded + absent + noRecord = trips`. Bir öğrencinin durumu öncelikle: iniş veya biniş → `boarded`, devamsızlık →
+  `absent`.
+- Dakiklikte `truncated` her zaman vardır (`false`/`true`). `byRoute` ve `byDriver` ada göre sıralı.
+- Dolulukta `avgBoarded`/`maxBoarded` gerçek binen sayısıdır (yolcu listesiyle sınırlı değil); gerçekleşen sefer
+  yoksa `null`. `loadPercent` 100'ü aşabilir.
+- CSV'de yön/durum/ödeme yöntemi arayüz etiketleriyle (Toplama, Tamamlandı, Nakit…) yazılır; `'` öneki yalnız metin
+  hücrelerine eklenir (sayılar sayı kalır).
+
 Frontend (`/raporlar`, ADMIN): mevcut günlük özet + tahsilat sekmelerine "Devam", "Dakiklik", "Doluluk", "Aylık özet"
 sekmeleri; tarih aralığı (varsayılan bu ay) ve filtreler, sıralanabilir tablolar, ek bağımlılık olmadan CSS ile basit
 çubuk göstergeler (doluluk yüzdesi, devamsızlık oranı, gecikme), her sekmede "Excel'e aktar" (CSV indirir).
