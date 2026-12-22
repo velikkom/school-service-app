@@ -29,6 +29,16 @@ describe("passthrough başlıkları", () => {
     expect(await res.text()).toContain("Makbuz");
   });
 
+  it("CSV gövdesi bayt bayt iletilir, UTF-8 BOM korunur (§31)", async () => {
+    const csv = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode("Öğrenci ID;Ad\r\n")]);
+    const res = await passthrough(
+      new Response(csv, { status: 200, headers: { "content-type": "text/csv;charset=UTF-8", "content-disposition": 'attachment; filename="rapor-devam.csv"' } }),
+    );
+    const out = new Uint8Array(await res.arrayBuffer());
+    expect([...out]).toEqual([...csv]);
+    expect(res.headers.get("content-disposition")).toContain("rapor-devam.csv");
+  });
+
   it("204 yanıtı gövdesiz iletilir", async () => {
     const res = await passthrough(new Response(null, { status: 204 }));
     expect(res.status).toBe(204);

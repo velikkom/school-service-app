@@ -119,7 +119,9 @@ export async function callBackend(path, { method, accessToken, body, idempotency
 const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 
 export async function passthrough(backendRes) {
-  const text = await backendRes.text();
+  // Gövde bayt olarak aktarılır: `.text()` UTF-8 BOM'u siler ve CSV raporları (§31) Excel'de bozuk
+  // karakterle açılırdı; ikili dosyalar da olduğu gibi geçer.
+  const bytes = await backendRes.arrayBuffer();
   const headers = new Headers();
   const contentType = backendRes.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
@@ -136,7 +138,7 @@ export async function passthrough(backendRes) {
     // Makbuz/ekstre HTML'i doğrudan açılırsa betik çalıştıramaz ve çerçevelenemez.
     headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; sandbox allow-modals");
   }
-  const body = NULL_BODY_STATUSES.has(backendRes.status) ? null : text;
+  const body = NULL_BODY_STATUSES.has(backendRes.status) ? null : bytes;
   return new NextResponse(body, { status: backendRes.status, headers });
 }
 
