@@ -152,8 +152,10 @@ class DebtorApiTest extends AbstractDebtIntegrationTest {
         assertThat(first.get("daysOverdue").asInt()).isEqualTo(69);
         assertThat(first.get("lastReminderAt").isNull()).isTrue();
         // Pasif hesaplı veli de telefonla arama için listelenir (ada göre sıralı).
-        // (Sıra veli adına göre DB harmanlamasıyla yapılır; burada küme olarak doğrulanır.)
+        // Sprint 13 B7: sıra Java'da Türkçe alfabeyle (DB harmanlamasından bağımsız) → kesin sıra doğrulanır.
         assertThat(first.get("parents")).hasSize(2);
+        assertThat(first.get("parents").get(0).get("fullName").asString()).isEqualTo("İsmail Yıldız");
+        assertThat(first.get("parents").get(1).get("fullName").asString()).isEqualTo("Pasif Hesaplı Veli");
         Map<String, JsonNode> parentsByName = new HashMap<>();
         first.get("parents").forEach(pn -> parentsByName.put(pn.get("fullName").asString(), pn));
         assertThat(parentsByName).containsOnlyKeys("İsmail Yıldız", "Pasif Hesaplı Veli");
@@ -260,12 +262,9 @@ class DebtorApiTest extends AbstractDebtIntegrationTest {
         assertThat(lines[0]).isEqualTo("Öğrenci ID;Öğrenci;Okul;Veliler;Telefon;Bakiye;Geciken tutar;"
                 + "Ödenmemiş dönemler;En eski dönem;Gecikme (gün);Son hatırlatma");
         assertThat(lines).hasSize(2);
-        // Veli/telefon sırası JSON'daki veli sırasıyla aynıdır (DB harmanlamasına bağlı olduğundan oradan okunur).
-        JsonNode parents = getJson(admin, DEBTORS + "?schoolId=" + sc.school().getId() + "&minDaysOverdue=11")
-                .get("rows").get(0).get("parents");
-        boolean ismailFirst = parents.get(0).get("fullName").asString().equals("İsmail Yıldız");
-        String names = ismailFirst ? "İsmail Yıldız, Pasif Hesaplı Veli" : "Pasif Hesaplı Veli, İsmail Yıldız";
-        String phones = ismailFirst ? "0532 123 45 67, 0533 987 65 43" : "0533 987 65 43, 0532 123 45 67";
+        // Veli/telefon sırası Türkçe ad sırasıdır (Sprint 13 B7; DB harmanlamasından bağımsız).
+        String names = "İsmail Yıldız, Pasif Hesaplı Veli";
+        String phones = "0532 123 45 67, 0533 987 65 43";
         assertThat(lines[1]).isEqualTo(sc.cagla().getId() + ";Çağla Işık;" + sc.school().getName()
                 + ";\"" + names + "\";\"" + phones + "\";2500,00;2500,00;"
                 + "\"2081-01, 2081-02, 2081-03\";2081-01;69;");
@@ -318,7 +317,7 @@ class DebtorApiTest extends AbstractDebtIntegrationTest {
         List<Map<String, Object>> rows = notificationsWithKey("pay-manual:" + a.getId() + ":2082-05-14");
         assertThat(rows).extracting(r -> r.get("recipient_user_id"))
                 .containsExactlyInAnyOrder(shared.getUser().getId(), second.getUser().getId());
-        assertThat(rows.get(0)).containsEntry("title", "Servis ücreti hatırlatması")
+        assertThat(rows.get(0)).containsEntry("title", "Ödeme hatırlatması")
                 .containsEntry("body", "Elif Kara için ödenmemiş servis ücretiniz bulunuyor. Ayrıntılar Ödemeler sayfasında.")
                 .containsEntry("category", "REMINDER")
                 .containsEntry("link", "/odemeler")
@@ -491,5 +490,135 @@ class DebtorApiTest extends AbstractDebtIntegrationTest {
         Parent stranger = parent("Yabancı Veli", null, true);
         assertThat(status(stranger.getUser(), HttpMethod.GET, "/api/students/" + child.getId() + "/statement", null))
                 .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    // ------------------------------------------------------------------ Sprint 13 B7: veli sırası (Türkçe)
+
+    @Test
+    void list_parentsSortedTurkishAlphabetically_independentOfDbCollation_csvSameOrder() {
+        setToday(LocalDate.of(2086, 3, 20));
+        paymentSettings(10, 3);
+        User admin = user(Role.ADMIN);
+        School school = school("Veli Sırası Okulu");
+        Student s = debtor("Sıralı Öğrenci", school);
+        charge(s, "2086-02", "100.00");
+        // Ekleme sırası ve Unicode sırası (C, S, Z, Ç, Ş) Türkçe sıradan (C, Ç, S, Ş, Z) farklıdır.
+        Parent zeynep = parent("Zeynep Ak", "05320000005", true, s);
+        Parent sule = parent("Şule Ak", "05320000004", true, s);
+        Parent sedat = parent("Sedat Ak", "05320000003", true, s);
+        Parent cagla = parent("Çağla Ak", "05320000002", true, s);
+        Parent cem = parent("Cem Ak", "05320000001", false, s); // pasif hesap da listelenir
+
+        JsonNode row = getJson(admin, DEBTORS + "?schoolId=" + school.getId()).get("rows").get(0);
+        List<String> names = new ArrayList<>();
+        row.get("parents").forEach(pn -> names.add(pn.get("fullName").asString()));
+        assertThat(names).containsExactly("Cem Ak", "Çağla Ak", "Sedat Ak", "Şule Ak", "Zeynep Ak");
+        assertThat(ids(row.get("parents"), "parentId")).containsExactly(cem.getId(), cagla.getId(), sedat.getId(),
+                sule.getId(), zeynep.getId());
+
+        ResponseEntity<byte[]> csv = restTemplate().exchange(DEBTORS + "?schoolId=" + school.getId() + "&format=csv",
+                HttpMethod.GET, new HttpEntity<>(auth(admin)), byte[].class);
+        assertThat(csv.getStatusCode()).isEqualTo(HttpStatus.OK);
+        byte[] bytes = csv.getBody();
+        String[] lines = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8).split("\r\n");
+        assertThat(lines[1]).contains("\"Cem Ak, Çağla Ak, Sedat Ak, Şule Ak, Zeynep Ak\"")
+                .contains("\"0532 000 00 01, 0532 000 00 02, 0532 000 00 03, 0532 000 00 04, 0532 000 00 05\"");
+    }
+
+    @Test
+    void list_parentsWithSameName_tieBrokenByParentId() {
+        setToday(LocalDate.of(2086, 3, 20));
+        paymentSettings(10, 3);
+        User admin = user(Role.ADMIN);
+        School school = school("Aynı Ad Okulu");
+        Student s = debtor("Aynı Adlı Veliler Öğrencisi", school);
+        charge(s, "2086-02", "100.00");
+        Parent first = parent("Ayşe Can", null, true, s);
+        Parent second = parent("Ayşe Can", null, true, s);
+        Parent ali = parent("Ali Can", null, true, s);
+
+        JsonNode row = getJson(admin, DEBTORS + "?schoolId=" + school.getId()).get("rows").get(0);
+        long lo = Math.min(first.getId(), second.getId());
+        long hi = Math.max(first.getId(), second.getId());
+        assertThat(ids(row.get("parents"), "parentId")).containsExactly(ali.getId(), lo, hi);
+    }
+
+    // ------------------------------------------------------------------ Sprint 13 B4: toplu "bugün gönderildi mi"
+
+    @Test
+    void manualReminder_secondCallSameDay_allAlreadySentToday_batchOfManyStudents_noNewNotifications() {
+        setToday(LocalDate.of(2087, 5, 14));
+        paymentSettings(10, 3);
+        User admin = user(Role.ADMIN);
+        School school = school("Toplu Hatırlatma Okulu");
+        List<Student> students = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            Student st = debtor("Toplu Öğrenci " + i, school);
+            charge(st, "2087-04", "100.00");
+            students.add(st);
+        }
+        // Her öğrencinin kendi velisi; ilk ikisinin ortak velisi; bir öğrencide iki veli.
+        Parent shared = parent("Toplu Ortak Veli", null, true, students.get(0), students.get(1));
+        for (Student st : students) {
+            parent("Toplu Veli " + st.getId(), null, true, st);
+        }
+        parent("Toplu İkinci Veli", null, true, students.get(5));
+        List<Long> ids = students.stream().map(Student::getId).toList();
+        String today = "2087-05-14";
+
+        JsonNode first = remind(admin, ids);
+        assertThat(ids(first.get("sent"), null)).containsExactlyElementsOf(ids);
+        assertThat(first.get("skipped")).isEmpty();
+        assertThat(first.get("recipientCount").asInt()).as("6 kendi velisi + ortak + ikinci").isEqualTo(8);
+        Map<Long, Integer> countsAfterFirst = new HashMap<>();
+        for (Student st : students) {
+            countsAfterFirst.put(st.getId(), notificationsWithKey("pay-manual:" + st.getId() + ":" + today).size());
+        }
+        assertThat(countsAfterFirst.get(students.get(0).getId())).isEqualTo(2);
+        assertThat(countsAfterFirst.get(students.get(2).getId())).isEqualTo(1);
+        assertThat(countsAfterFirst.get(students.get(5).getId())).isEqualTo(2);
+
+        JsonNode again = remind(admin, ids);
+        assertThat(again.get("sent")).isEmpty();
+        assertThat(ids(again.get("skipped"), "studentId")).containsExactlyElementsOf(ids);
+        assertThat(skipped(again).values()).containsOnly("ALREADY_SENT_TODAY");
+        assertThat(again.get("recipientCount").asInt()).isZero();
+        for (Student st : students) {
+            assertThat(notificationsWithKey("pay-manual:" + st.getId() + ":" + today)).as("tekrar bildirim yok")
+                    .hasSize(countsAfterFirst.get(st.getId()));
+        }
+        assertThat(shared.getUser().getId()).isNotNull();
+    }
+
+    @Test
+    void manualReminder_sameDay_mixedBatch_onlyNotYetRemindedStudentsSent_otherDayKeysDoNotBlock() {
+        setToday(LocalDate.of(2087, 6, 14));
+        paymentSettings(10, 3);
+        User admin = user(Role.ADMIN);
+        School school = school("Karışık Toplu Okulu");
+        Student a = debtor("Karışık A", school);
+        Student b = debtor("Karışık B", school);
+        Student c = debtor("Karışık C", school);
+        for (Student st : List.of(a, b, c)) {
+            charge(st, "2087-05", "100.00");
+        }
+        Parent shared = parent("Karışık Ortak Veli", null, true, a, b);
+        parent("Karışık C Veli", null, true, c);
+
+        // Dün a'ya hatırlatma gitti: bugünkü kontrolü etkilemez.
+        setToday(LocalDate.of(2087, 6, 13));
+        assertThat(ids(remind(admin, List.of(a.getId())).get("sent"), null)).containsExactly(a.getId());
+        setToday(LocalDate.of(2087, 6, 14));
+        // Bugün yalnız a.
+        assertThat(ids(remind(admin, List.of(a.getId())).get("sent"), null)).containsExactly(a.getId());
+
+        // Toplu çağrı: a bugün aldı → ALREADY_SENT_TODAY; ortak veli b için ayrı anahtarla yine alır; c alır.
+        JsonNode mixed = remind(admin, List.of(a.getId(), b.getId(), c.getId()));
+        assertThat(ids(mixed.get("sent"), null)).containsExactly(b.getId(), c.getId());
+        assertThat(skipped(mixed)).containsOnly(Map.entry(a.getId(), "ALREADY_SENT_TODAY"));
+        assertThat(mixed.get("recipientCount").asInt()).isEqualTo(2);
+        assertThat(notificationsWithKey("pay-manual:" + a.getId() + ":2087-06-14")).hasSize(1);
+        assertThat(notificationsWithKey("pay-manual:" + b.getId() + ":2087-06-14")).extracting(r -> r.get("recipient_user_id"))
+                .containsExactly(shared.getUser().getId());
     }
 }

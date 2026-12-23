@@ -10,9 +10,13 @@ vi.mock("@/features/trips/components/TripRouteMap", () => ({ default: () => <div
 
 import { trackingService } from "@/features/tracking/service/trackingService";
 import LocationTab from "@/features/trips/components/LocationTab";
+import { __resetServerClock, recordServerDate } from "@/lib/time/serverClock";
 
 const TRIP = { id: 7, routeId: 4, direction: "MORNING", status: "IN_PROGRESS" };
-const QKEY = "ssp.locq.7";
+const UID = 5;
+// Sprint 13 F1: konum kuyruğu oturumdaki kullanıcıya bağlı (ssp.locq.<userId>.<tripId>).
+const QKEY = `ssp.locq.${UID}.7`;
+const LEGACY_QKEY = "ssp.locq.7";
 const SKEY = "ssp.locshare.7";
 const T0 = Date.UTC(2026, 11, 18, 8, 0, 0);
 const M_PER_DEG_LAT = (6_371_000 * Math.PI) / 180;
@@ -53,7 +57,8 @@ function setSecure(value) {
   Object.defineProperty(window, "isSecureContext", { configurable: true, value });
 }
 
-const renderTab = () => renderWithClient(<LocationTab trip={TRIP} mode="driver" />);
+const renderTab = (userId = UID) => renderWithClient(<LocationTab trip={TRIP} mode="driver" userId={userId} />);
+const FUTURE_ERR = { status: 400, message: "recordedAt gelecekte olamaz." };
 
 async function startSharing() {
   const btn = await screen.findByRole("button", { name: /Paylaşımı başlat/ });
@@ -68,6 +73,7 @@ beforeAll(() => installMatchMedia(false));
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
+  __resetServerClock();
   nowMs = T0;
   vi.spyOn(Date, "now").mockImplementation(() => nowMs);
   geo = makeGeo();
@@ -291,5 +297,94 @@ describe("Şoför konum paylaşımı (useLocationTracker + LocationTab)", () => 
     view.unmount();
     expect(geo.clearWatch).toHaveBeenCalledWith(1);
     expect(window.localStorage.getItem(SKEY)).toBe("1");
+  });
+
+  it("kullanıcıya bağlı olmayan eski kuyruk (ssp.locq.<tripId>) gönderilmez, mount'ta silinir", async () => {
+    window.localStorage.setItem(LEGACY_QKEY, JSON.stringify([{ lat: 1, lng: 2, recordedAt: new Date(T0 - 5000).toISOString() }]));
+    renderTab();
+    await waitFor(() => expect(window.localStorage.getItem(LEGACY_QKEY)).toBeNull());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(trackingService.sendBatch).not.toHaveBeenCalled();
+    expect(trackingService.send).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Bekleyen/)).toBeNull();
+  });
+
+  it("başka kullanıcının kuyruğu okunmaz, gönderilmez ve silinmez", async () => {
+    const otherKey = "ssp.locq.6.7";
+    const other = [{ lat: 1, lng: 2, recordedAt: new Date(T0 - 5000).toISOString() }];
+    window.localStorage.setItem(otherKey, JSON.stringify(other));
+    renderTab();
+    await screen.findByRole("button", { name: /Paylaşımı başlat/ });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(trackingService.sendBatch).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Bekleyen/)).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(otherKey))).toEqual(other);
+  });
+
+  it("kullanıcı bilinmiyorsa çevrimdışı nokta kuyruğa alınmaz", async () => {
+    setOnline(false);
+    renderTab(null);
+    await startSharing();
+    await emit(pos(38.4, 27.1));
+    expect(trackingService.send).not.toHaveBeenCalled();
+    const locKeys = Object.keys(window.localStorage).filter((k) => k.startsWith("ssp.locq."));
+    expect(locKeys).toEqual([]);
+  });
+
+  it("tek gönderimde 'recordedAt gelecekte olamaz' → sunucu saatiyle bir kez yeniden damgalanıp tekrar gönderilir", async () => {
+    const SKEW = 5 * 60_000; // telefon saati 5 dk ileri
+    trackingService.send
+      .mockImplementationOnce(async () => {
+        // 400 yanıtının Date başlığı saat farkını öğretir (client.js recordServerDate).
+        recordServerDate(new Date(nowMs - SKEW).toUTCString(), nowMs, nowMs);
+        throw FUTURE_ERR;
+      })
+      .mockResolvedValue({});
+    renderTab();
+    await startSharing();
+    await emit(pos(38.4, 27.1));
+    await waitFor(() => expect(trackingService.send).toHaveBeenCalledTimes(2));
+    expect(trackingService.send.mock.calls[0][1].recordedAt).toBe(new Date(T0).toISOString());
+    const second = Date.parse(trackingService.send.mock.calls[1][1].recordedAt);
+    expect(T0 - second).toBeGreaterThan(SKEW - 2_000);
+    expect(T0 - second).toBeLessThanOrEqual(SKEW);
+    expect(window.localStorage.getItem(QKEY)).toBeNull();
+    expect(screen.queryByText(/Bekleyen/)).toBeNull();
+  });
+
+  it("toplu gönderimde 'recordedAt gelecekte olamaz' → kuyruk bir kez yeniden damgalanır; ikinci aynı hata parçayı atar", async () => {
+    const SKEW = 5 * 60_000;
+    const pts = [
+      { lat: 1, lng: 2, recordedAt: new Date(T0 - 1000).toISOString() },
+      { lat: 1.1, lng: 2, recordedAt: new Date(T0).toISOString() },
+    ];
+    window.localStorage.setItem(QKEY, JSON.stringify(pts));
+    trackingService.sendBatch
+      .mockImplementationOnce(async () => {
+        recordServerDate(new Date(nowMs - SKEW).toUTCString(), nowMs, nowMs);
+        throw FUTURE_ERR;
+      })
+      .mockImplementation(async (_id, points) => ({ accepted: points.length, skipped: 0 }));
+    renderTab();
+    await waitFor(() => expect(trackingService.sendBatch).toHaveBeenCalledTimes(2));
+    const resent = trackingService.sendBatch.mock.calls[1][1];
+    expect(resent).toHaveLength(2);
+    for (const [i, p] of resent.entries()) {
+      expect(p.lat).toBe(pts[i].lat);
+      expect(Date.parse(pts[i].recordedAt) - Date.parse(p.recordedAt)).toBeGreaterThan(SKEW - 2_000);
+    }
+    await waitFor(() => expect(window.localStorage.getItem(QKEY)).toBeNull());
+  });
+
+  it("toplu gönderimde yeniden damgalamadan sonra da aynı hata gelirse parça atılır (sonsuz döngü yok)", async () => {
+    window.localStorage.setItem(QKEY, JSON.stringify([{ lat: 1, lng: 2, recordedAt: new Date(T0).toISOString() }]));
+    trackingService.sendBatch.mockRejectedValue(FUTURE_ERR);
+    renderTab();
+    await waitFor(() => expect(window.localStorage.getItem(QKEY)).toBeNull());
+    expect(trackingService.sendBatch).toHaveBeenCalledTimes(2);
   });
 });

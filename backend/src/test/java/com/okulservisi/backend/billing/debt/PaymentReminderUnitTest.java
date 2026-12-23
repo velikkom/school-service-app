@@ -35,7 +35,9 @@ class PaymentReminderUnitTest {
     void labels_exactTexts() {
         assertThat(PaymentReminderLabels.DUE_TITLE).isEqualTo("Servis ücreti hatırlatması");
         assertThat(PaymentReminderLabels.LATE_TITLE).isEqualTo("Ödeme gecikti");
-        assertThat(PaymentReminderLabels.MANUAL_TITLE).isEqualTo("Servis ücreti hatırlatması");
+        // Sprint 13 B5: elle hatırlatma otomatik "yaklaşan" hatırlatmadan ayrı başlık taşır.
+        assertThat(PaymentReminderLabels.MANUAL_TITLE).isEqualTo("Ödeme hatırlatması");
+        assertThat(PaymentReminderLabels.MANUAL_TITLE).isNotEqualTo(PaymentReminderLabels.DUE_TITLE);
         assertThat(PaymentReminderLabels.dueBody("Ali Yılmaz", "2026-12", LocalDate.of(2026, 12, 15)))
                 .isEqualTo("Ali Yılmaz için Aralık 2026 servis ücretinin son ödeme günü 15 Aralık.");
         assertThat(PaymentReminderLabels.lateBody("Ali Yılmaz", "2026-11"))

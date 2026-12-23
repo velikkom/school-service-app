@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { __resetFlushState, flushOutbox } from "@/features/trips/lib/attendanceFlush";
-import { readOutbox, writeOutbox } from "@/features/trips/lib/attendanceOutbox";
+import { OUTBOX_MAX, readOutbox, writeOutbox } from "@/features/trips/lib/attendanceOutbox";
 
 const NOW = Date.parse("2026-12-21T06:30:00.000Z");
 let seq = 0;
@@ -78,7 +78,8 @@ describe("flushOutbox", () => {
   });
 
   it.each([
-    ["400", apiError(400, "BAD_REQUEST", "recordedAt gelecekte olamaz.")],
+    // "recordedAt gelecekte olamaz." artık önce yeniden damgalanır (Sprint 13 F2; ayrı testler aşağıda).
+    ["400", apiError(400, "BAD_REQUEST", "studentId bu sefere atanmış değil.")],
     ["403", apiError(403, "FORBIDDEN", "Yetki yok")],
     ["404", apiError(404, "NOT_FOUND", "Sefer bulunamadı")],
     ["409 CONFLICT", apiError(409, "CONFLICT", "Yoklama yalnızca yoldaki (başlamış) seferde girilebilir.")],
@@ -212,5 +213,83 @@ describe("flushOutbox", () => {
     expect(await flushOutbox({ userId: null, tripId: 7, send })).toEqual({ sent: [], failed: [], stoppedBy: null });
     expect(await flushOutbox({ userId: 1, tripId: null, send })).toEqual({ sent: [], failed: [], stoppedBy: null });
     expect(send).not.toHaveBeenCalled();
+  });
+
+  describe("saat kayması (400 'recordedAt gelecekte olamaz.', Sprint 13 F2)", () => {
+    const future = () => apiError(400, "BAD_REQUEST", "recordedAt gelecekte olamaz.");
+    const RESTAMPED = "2026-12-21T06:25:00.000Z";
+
+    it("öğe bir kez yeniden damgalanır ve hemen tekrar gönderilir", async () => {
+      const [a, b] = [item(), item()];
+      writeOutbox(1, 7, [a, b]);
+      const send = vi.fn().mockRejectedValueOnce(future()).mockResolvedValue({ id: 1 });
+      const restamp = vi.fn(() => RESTAMPED);
+      const onFailed = vi.fn();
+      const res = await flush({ send, restamp, onFailed });
+      expect(restamp).toHaveBeenCalledTimes(1);
+      expect(restamp).toHaveBeenCalledWith(a.recordedAt);
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(send.mock.calls[0][0].recordedAt).toBe(a.recordedAt);
+      expect(send.mock.calls[1][0]).toMatchObject({ clientEventId: a.clientEventId, recordedAt: RESTAMPED, restamped: true });
+      expect(send.mock.calls[2][0].clientEventId).toBe(b.clientEventId);
+      expect(res.sent.map((x) => x.clientEventId)).toEqual([a.clientEventId, b.clientEventId]);
+      expect(res.failed).toEqual([]);
+      expect(onFailed).not.toHaveBeenCalled();
+      expect(readOutbox(1, 7)).toEqual([]);
+    });
+
+    it("yeniden damgalamadan sonra da aynı hata gelirse öğe 'gönderilemedi' olur, tur sürer", async () => {
+      const [a, b] = [item(), item()];
+      writeOutbox(1, 7, [a, b]);
+      const send = vi.fn().mockRejectedValueOnce(future()).mockRejectedValueOnce(future()).mockResolvedValue({});
+      const restamp = vi.fn(() => RESTAMPED);
+      const res = await flush({ send, restamp });
+      expect(restamp).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(res.failed).toHaveLength(1);
+      expect(res.failed[0].clientEventId).toBe(a.clientEventId);
+      expect(res.sent.map((x) => x.clientEventId)).toEqual([b.clientEventId]);
+      expect(readOutbox(1, 7)).toEqual([
+        expect.objectContaining({ clientEventId: a.clientEventId, state: "failed", recordedAt: RESTAMPED, restamped: true }),
+      ]);
+    });
+
+    it("daha önce yeniden damgalanmış öğe (restamped) tekrar damgalanmaz", async () => {
+      writeOutbox(1, 7, [item({ restamped: true })]);
+      const send = vi.fn().mockRejectedValue(future());
+      const restamp = vi.fn(() => RESTAMPED);
+      const res = await flush({ send, restamp });
+      expect(restamp).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(res.failed).toHaveLength(1);
+    });
+
+    it("depo yazılamasa bile aynı turda en çok bir kez yeniden damgalanır; döngü sınırlıdır", async () => {
+      writeOutbox(1, 7, [item()]);
+      const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("quota");
+      });
+      const send = vi.fn().mockRejectedValue(future());
+      const restamp = vi.fn(() => RESTAMPED);
+      try {
+        await flush({ send, restamp });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(restamp).toHaveBeenCalledTimes(1);
+      // markFailed da yazılamadığı için öğe "pending" kalır; tur döngü sınırında (2*OUTBOX_MAX+1) biter.
+      expect(send.mock.calls.length).toBeLessThanOrEqual(2 * OUTBOX_MAX + 1);
+    });
+
+    it("varsayılan restamp sunucu saatine göre damgalar (serverClock)", async () => {
+      const a = item({ recordedAt: "2026-12-21T06:30:00.000Z" });
+      writeOutbox(1, 7, [a]);
+      const send = vi.fn().mockRejectedValueOnce(future()).mockResolvedValue({});
+      await flush({ send });
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(typeof send.mock.calls[1][0].recordedAt).toBe("string");
+      expect(Number.isFinite(Date.parse(send.mock.calls[1][0].recordedAt))).toBe(true);
+      expect(send.mock.calls[1][0].restamped).toBe(true);
+    });
   });
 });

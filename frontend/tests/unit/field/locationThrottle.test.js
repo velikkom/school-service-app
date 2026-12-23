@@ -9,17 +9,23 @@ import {
   QUEUE_MAX,
   chunk,
   clearQueue,
+  clearUserQueues,
   enqueuePoint,
+  forgetAllShares,
   forgetShare,
   haversineMeters,
   isAccurateFix,
   isNetworkFailure,
   isShareRemembered,
+  legacyQueueKey,
   pickBetterFix,
+  purgeLegacyQueues,
   queueKey,
+  queueUserPrefix,
   readQueue,
   rememberShare,
   removeFromQueue,
+  restampQueue,
   shareKey,
   shouldSend,
   shouldSendFallback,
@@ -31,11 +37,15 @@ import {
 const M_PER_DEG_LAT = (6_371_000 * Math.PI) / 180;
 const north = (p, meters) => ({ lat: p.lat + meters / M_PER_DEG_LAT, lng: p.lng });
 
-/** Bellek içi Storage benzeri (getItem/setItem/removeItem). */
+/** Bellek içi Storage benzeri (getItem/setItem/removeItem/key/length). */
 function memStorage(initial = {}) {
   const data = new Map(Object.entries(initial));
   return {
     data,
+    get length() {
+      return data.size;
+    },
+    key: (i) => [...data.keys()][i] ?? null,
     getItem: (k) => (data.has(k) ? data.get(k) : null),
     setItem: (k, v) => data.set(k, String(v)),
     removeItem: (k) => data.delete(k),
@@ -53,7 +63,7 @@ describe("sabitler", () => {
     expect(BAD_FIX_WINDOW_MS).toBe(60000);
     expect(QUEUE_MAX).toBe(500);
     expect(BATCH_SIZE).toBe(100);
-    expect(queueKey(7)).toBe("ssp.locq.7");
+    expect(queueKey(3, 7)).toBe("ssp.locq.3.7");
     expect(shareKey(7)).toBe("ssp.locshare.7");
   });
 });
@@ -209,102 +219,182 @@ describe("trimQueue", () => {
   });
 });
 
-describe("kuyruk (localStorage)", () => {
+describe("kuyruk (localStorage, kullanıcıya bağlı — Sprint 13 F1)", () => {
+  const U = 3;
   let s;
   beforeEach(() => {
     s = memStorage();
   });
 
+  it("anahtar biçimi ssp.locq.<userId>.<tripId>", () => {
+    expect(queueKey(U, 7)).toBe("ssp.locq.3.7");
+    expect(queueUserPrefix(U)).toBe("ssp.locq.3.");
+    expect(legacyQueueKey(7)).toBe("ssp.locq.7");
+  });
+
   it("boş/eksik anahtar → []", () => {
-    expect(readQueue(7, s)).toEqual([]);
+    expect(readQueue(U, 7, s)).toEqual([]);
   });
 
   it("bozuk JSON ve dizi olmayan değer → []", () => {
-    s.setItem(queueKey(7), "{not json");
-    expect(readQueue(7, s)).toEqual([]);
-    s.setItem(queueKey(7), JSON.stringify({ lat: 1 }));
-    expect(readQueue(7, s)).toEqual([]);
-    s.setItem(queueKey(7), "null");
-    expect(readQueue(7, s)).toEqual([]);
+    s.setItem(queueKey(U, 7), "{not json");
+    expect(readQueue(U, 7, s)).toEqual([]);
+    s.setItem(queueKey(U, 7), JSON.stringify({ lat: 1 }));
+    expect(readQueue(U, 7, s)).toEqual([]);
+    s.setItem(queueKey(U, 7), "null");
+    expect(readQueue(U, 7, s)).toEqual([]);
   });
 
   it("geçersiz noktalar süzülür", () => {
     s.setItem(
-      queueKey(7),
+      queueKey(U, 7),
       JSON.stringify([pt(1), { lat: "38", lng: 27, recordedAt: "x" }, { lat: 1, lng: 2 }, null, { lat: 1, lng: 2, recordedAt: 5 }, pt(2)])
     );
-    expect(readQueue(7, s)).toEqual([pt(1), pt(2)]);
+    expect(readQueue(U, 7, s)).toEqual([pt(1), pt(2)]);
   });
 
   it("storage yoksa okuma [] ve yazma sessiz", () => {
-    expect(readQueue(7, null)).toEqual([]);
-    expect(() => writeQueue(7, [pt(1)], null)).not.toThrow();
+    expect(readQueue(U, 7, null)).toEqual([]);
+    expect(() => writeQueue(U, 7, [pt(1)], null)).not.toThrow();
+    expect(enqueuePoint(U, 7, pt(1), null)).toBe(0);
   });
 
   it("getItem fırlatırsa [] döner; setItem fırlatırsa yazma sessizce geçer", () => {
     const bad = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("quota"); }, removeItem: () => { throw new Error("x"); } };
-    expect(readQueue(7, bad)).toEqual([]);
-    expect(() => writeQueue(7, [pt(1)], bad)).not.toThrow();
-    expect(() => clearQueue(7, bad)).not.toThrow();
+    expect(readQueue(U, 7, bad)).toEqual([]);
+    expect(() => writeQueue(U, 7, [pt(1)], bad)).not.toThrow();
+    expect(() => clearQueue(U, 7, bad)).not.toThrow();
   });
 
-  it("enqueuePoint ekler ve uzunluğu döner; seferler ayrı tutulur", () => {
-    expect(enqueuePoint(7, pt(1), s)).toBe(1);
-    expect(enqueuePoint(7, pt(2), s)).toBe(2);
-    expect(enqueuePoint(8, pt(3), s)).toBe(1);
-    expect(readQueue(7, s)).toEqual([pt(1), pt(2)]);
-    expect(readQueue(8, s)).toEqual([pt(3)]);
+  it("kullanıcı (ya da sefer) bilinmiyorsa kuyruğa alınmaz, okunmaz, yazılmaz", () => {
+    for (const uid of [null, undefined, ""]) {
+      expect(enqueuePoint(uid, 7, pt(1), s)).toBe(0);
+      writeQueue(uid, 7, [pt(1)], s);
+      expect(readQueue(uid, 7, s)).toEqual([]);
+    }
+    expect(enqueuePoint(U, null, pt(1), s)).toBe(0);
+    expect(s.data.size).toBe(0);
+  });
+
+  it("enqueuePoint ekler ve uzunluğu döner; seferler ve kullanıcılar ayrı tutulur", () => {
+    expect(enqueuePoint(U, 7, pt(1), s)).toBe(1);
+    expect(enqueuePoint(U, 7, pt(2), s)).toBe(2);
+    expect(enqueuePoint(U, 8, pt(3), s)).toBe(1);
+    expect(enqueuePoint(4, 7, pt(4), s)).toBe(1);
+    expect(readQueue(U, 7, s)).toEqual([pt(1), pt(2)]);
+    expect(readQueue(U, 8, s)).toEqual([pt(3)]);
+    expect(readQueue(4, 7, s)).toEqual([pt(4)]);
+    expect(s.getItem("ssp.locq.3.7")).not.toBeNull();
+    expect(s.getItem("ssp.locq.7")).toBeNull();
+  });
+
+  it("enqueuePoint yazma başarısızsa depodaki gerçek uzunluğu döner", () => {
+    const quota = { ...memStorage(), setItem: () => { throw new Error("quota"); } };
+    expect(enqueuePoint(U, 7, pt(1), quota)).toBe(0);
   });
 
   it("kuyruk 500 ile sınırlı: taşınca en eski düşer", () => {
     const full = Array.from({ length: QUEUE_MAX }, (_, i) => pt(i));
-    writeQueue(7, full, s);
-    expect(readQueue(7, s)).toHaveLength(QUEUE_MAX);
-    expect(enqueuePoint(7, pt(QUEUE_MAX), s)).toBe(QUEUE_MAX);
-    const q = readQueue(7, s);
+    writeQueue(U, 7, full, s);
+    expect(readQueue(U, 7, s)).toHaveLength(QUEUE_MAX);
+    expect(enqueuePoint(U, 7, pt(QUEUE_MAX), s)).toBe(QUEUE_MAX);
+    const q = readQueue(U, 7, s);
     expect(q).toHaveLength(QUEUE_MAX);
     expect(q[0]).toEqual(pt(1));
     expect(q[q.length - 1]).toEqual(pt(QUEUE_MAX));
   });
 
   it("writeQueue 500'den fazlasını kırparak yazar; boş dizi anahtarı siler", () => {
-    writeQueue(7, Array.from({ length: QUEUE_MAX + 20 }, (_, i) => pt(i)), s);
-    const q = readQueue(7, s);
+    writeQueue(U, 7, Array.from({ length: QUEUE_MAX + 20 }, (_, i) => pt(i)), s);
+    const q = readQueue(U, 7, s);
     expect(q).toHaveLength(QUEUE_MAX);
     expect(q[0]).toEqual(pt(20));
-    writeQueue(7, [], s);
-    expect(s.getItem(queueKey(7))).toBeNull();
+    writeQueue(U, 7, [], s);
+    expect(s.getItem(queueKey(U, 7))).toBeNull();
   });
 
   it("removeFromQueue recordedAt+lat+lng eşleşmesiyle siler", () => {
-    writeQueue(7, [pt(1), pt(2), pt(3)], s);
+    writeQueue(U, 7, [pt(1), pt(2), pt(3)], s);
     // aynı recordedAt, farklı koordinat → silinmez
-    expect(removeFromQueue(7, [{ ...pt(2), lng: 99 }], s)).toBe(3);
+    expect(removeFromQueue(U, 7, [{ ...pt(2), lng: 99 }], s)).toBe(3);
     // nesne kimliği değil değer eşleşmesi
-    expect(removeFromQueue(7, [JSON.parse(JSON.stringify(pt(2)))], s)).toBe(2);
-    expect(readQueue(7, s)).toEqual([pt(1), pt(3)]);
-    expect(removeFromQueue(7, [pt(1), pt(3), pt(9)], s)).toBe(0);
-    expect(s.getItem(queueKey(7))).toBeNull();
+    expect(removeFromQueue(U, 7, [JSON.parse(JSON.stringify(pt(2)))], s)).toBe(2);
+    expect(readQueue(U, 7, s)).toEqual([pt(1), pt(3)]);
+    expect(removeFromQueue(U, 7, [pt(1), pt(3), pt(9)], s)).toBe(0);
+    expect(s.getItem(queueKey(U, 7))).toBeNull();
   });
 
   it("removeFromQueue boş liste ile kuyruğu değiştirmez", () => {
-    writeQueue(7, [pt(1)], s);
-    expect(removeFromQueue(7, [], s)).toBe(1);
+    writeQueue(U, 7, [pt(1)], s);
+    expect(removeFromQueue(U, 7, [], s)).toBe(1);
   });
 
-  it("clearQueue anahtarı siler", () => {
-    writeQueue(7, [pt(1)], s);
-    clearQueue(7, s);
-    expect(s.getItem(queueKey(7))).toBeNull();
-    expect(readQueue(7, s)).toEqual([]);
+  it("clearQueue yalnız o kullanıcının o sefer anahtarını siler", () => {
+    writeQueue(U, 7, [pt(1)], s);
+    writeQueue(4, 7, [pt(2)], s);
+    clearQueue(U, 7, s);
+    expect(s.getItem(queueKey(U, 7))).toBeNull();
+    expect(readQueue(U, 7, s)).toEqual([]);
+    expect(readQueue(4, 7, s)).toEqual([pt(2)]);
+  });
+
+  it("restampQueue tüm noktaların recordedAt'ini yeniden yazar", () => {
+    writeQueue(U, 7, [pt(1), pt(2)], s);
+    const out = restampQueue(U, 7, (iso) => iso.replace("2026-12-18", "2026-12-17"), s);
+    expect(out.map((p) => p.recordedAt.slice(0, 10))).toEqual(["2026-12-17", "2026-12-17"]);
+    expect(readQueue(U, 7, s)).toEqual(out);
+    expect(restampQueue(U, 9, (x) => x, s)).toEqual([]);
+  });
+
+  it("purgeLegacyQueues yalnız eski tek parçalı ssp.locq.<tripId> anahtarlarını siler", () => {
+    s.setItem("ssp.locq.7", JSON.stringify([pt(1)]));
+    s.setItem("ssp.locq.8", JSON.stringify([pt(2)]));
+    writeQueue(U, 7, [pt(3)], s);
+    s.setItem("ssp.locshare.7", "1");
+    s.setItem("ssp.attq.3.7", "[]");
+    expect(purgeLegacyQueues(s)).toBe(2);
+    expect(s.getItem("ssp.locq.7")).toBeNull();
+    expect(s.getItem("ssp.locq.8")).toBeNull();
+    expect(readQueue(U, 7, s)).toEqual([pt(3)]);
+    expect(s.getItem("ssp.locshare.7")).toBe("1");
+    expect(s.getItem("ssp.attq.3.7")).toBe("[]");
+    expect(purgeLegacyQueues(null)).toBe(0);
+  });
+
+  it("clearUserQueues yalnız o kullanıcının konum kuyruklarını siler (prefix çakışması yok)", () => {
+    writeQueue(3, 7, [pt(1)], s);
+    writeQueue(3, 8, [pt(2)], s);
+    writeQueue(33, 7, [pt(3)], s);
+    writeQueue(4, 7, [pt(4)], s);
+    s.setItem("ssp.locq.3", "[]"); // eski biçim: kullanıcı 3 değil, sefer 3
+    clearUserQueues(3, s);
+    expect(readQueue(3, 7, s)).toEqual([]);
+    expect(readQueue(3, 8, s)).toEqual([]);
+    expect(readQueue(33, 7, s)).toEqual([pt(3)]);
+    expect(readQueue(4, 7, s)).toEqual([pt(4)]);
+    expect(s.getItem("ssp.locq.3")).toBe("[]");
+    expect(() => clearUserQueues(null, s)).not.toThrow();
+    expect(() => clearUserQueues(3, null)).not.toThrow();
+  });
+
+  it("forgetAllShares tüm ssp.locshare.* anahtarlarını siler, diğerlerine dokunmaz", () => {
+    s.setItem("ssp.locshare.7", "1");
+    s.setItem("ssp.locshare.8", "1");
+    writeQueue(U, 7, [pt(1)], s);
+    forgetAllShares(s);
+    expect(s.getItem("ssp.locshare.7")).toBeNull();
+    expect(s.getItem("ssp.locshare.8")).toBeNull();
+    expect(readQueue(U, 7, s)).toEqual([pt(1)]);
+    expect(() => forgetAllShares(null)).not.toThrow();
   });
 
   it("varsayılan storage window.localStorage", () => {
     window.localStorage.clear();
-    enqueuePoint(42, pt(1));
-    expect(JSON.parse(window.localStorage.getItem("ssp.locq.42"))).toEqual([pt(1)]);
-    clearQueue(42);
+    enqueuePoint(5, 42, pt(1));
+    expect(JSON.parse(window.localStorage.getItem("ssp.locq.5.42"))).toEqual([pt(1)]);
     expect(window.localStorage.getItem("ssp.locq.42")).toBeNull();
+    clearQueue(5, 42);
+    expect(window.localStorage.getItem("ssp.locq.5.42")).toBeNull();
   });
 });
 

@@ -587,6 +587,78 @@ class ManagerReportsTest extends AbstractIntegrationTest {
         assertThat(trips.get(1999).get("businessDate").asString()).as("son gün kesilir").isEqualTo("2094-03-28");
     }
 
+    /**
+     * Sprint 13 B3: started_at'i olmayan IN_PROGRESS/COMPLETED sefer (tutarsız veri) "başlamış" sayılmaz; özet
+     * satır toplamıdır ve totalTrips = startedCount + cancelledCount + notStartedCount tutar (eskiden notStarted yalnız
+     * PLANNED'ı sayıyordu → toplam tutmuyordu).
+     */
+    @Test
+    void punctuality_inProgressOrCompletedWithoutStartedAt_summaryAddsUp() {
+        User admin = admin();
+        String u = uid();
+        long r = route("Tutarsız " + u, "MORNING", true);
+        long v = vehicle(16);
+        long d = driver("Tutarsız Şoför " + u);
+        LocalDate day = LocalDate.of(2097, 4, 7);
+        trip(r, "MORNING", v, d, day, LocalTime.of(7, 0), null, "IN_PROGRESS"); // started_at yok
+        trip(r, "MORNING", v, d, day.plusDays(1), LocalTime.of(7, 0), null, "COMPLETED"); // started_at yok
+        trip(r, "MORNING", v, d, day.plusDays(2), LocalTime.of(7, 0), day.plusDays(2).atTime(7, 2), "COMPLETED");
+        trip(r, "MORNING", v, d, day.plusDays(3), LocalTime.of(7, 0), null, "PLANNED");
+        trip(r, "MORNING", v, d, day.plusDays(4), LocalTime.of(7, 0), null, "CANCELLED");
+
+        JsonNode body = getJson("/api/reports/punctuality?from=2097-04-01&to=2097-04-30&routeId=" + r, admin);
+        JsonNode summary = body.get("summary");
+        long total = summary.get("totalTrips").asLong();
+        long started = summary.get("startedCount").asLong();
+        long cancelled = summary.get("cancelledCount").asLong();
+        long notStarted = summary.get("notStartedCount").asLong();
+        assertThat(total).isEqualTo(5);
+        assertThat(started).isEqualTo(1);
+        assertThat(cancelled).isEqualTo(1);
+        assertThat(notStarted).as("PLANNED + started_at'siz IN_PROGRESS/COMPLETED").isEqualTo(3);
+        assertThat(total).isEqualTo(started + cancelled + notStarted);
+        assertThat(summary.get("onTimeCount").asLong()).isEqualTo(1);
+        assertThat(summary.get("lateCount").asLong()).isZero();
+        assertThat(summary.get("avgDelayMinutes").doubleValue()).isEqualTo(2.0);
+
+        // Özet = Σ byRoute = Σ byDriver.
+        JsonNode route = body.get("byRoute").get(0);
+        assertThat(route.get("trips").asLong()).isEqualTo(total);
+        assertThat(route.get("started").asLong()).isEqualTo(started);
+        assertThat(route.get("cancelled").asLong()).isEqualTo(cancelled);
+        JsonNode driver = body.get("byDriver").get(0);
+        assertThat(driver.get("trips").asLong()).isEqualTo(total);
+        assertThat(driver.get("started").asLong()).isEqualTo(started);
+        assertThat(body.get("trips").size()).isEqualTo(5);
+    }
+
+    @Test
+    void punctuality_summaryEqualsSumOfRouteRows_andTotalsAddUp_onStandardFixture() {
+        User admin = admin();
+        punctualityFixture(2098);
+        JsonNode body = getJson("/api/reports/punctuality?from=2098-04-01&to=2098-04-30", admin);
+        JsonNode summary = body.get("summary");
+        long trips = 0;
+        long started = 0;
+        long cancelled = 0;
+        long onTime = 0;
+        long late = 0;
+        for (JsonNode row : body.get("byRoute")) {
+            trips += row.get("trips").asLong();
+            started += row.get("started").asLong();
+            cancelled += row.get("cancelled").asLong();
+            onTime += row.get("onTime").asLong();
+            late += row.get("late").asLong();
+        }
+        assertThat(summary.get("totalTrips").asLong()).isEqualTo(trips);
+        assertThat(summary.get("startedCount").asLong()).isEqualTo(started);
+        assertThat(summary.get("cancelledCount").asLong()).isEqualTo(cancelled);
+        assertThat(summary.get("onTimeCount").asLong()).isEqualTo(onTime);
+        assertThat(summary.get("lateCount").asLong()).isEqualTo(late);
+        assertThat(summary.get("totalTrips").asLong()).isEqualTo(summary.get("startedCount").asLong()
+                + summary.get("cancelledCount").asLong() + summary.get("notStartedCount").asLong());
+    }
+
     // ------------------------------------------------------------------------------------------------
     // Doluluk (occupancy) — 2093-06
     // ------------------------------------------------------------------------------------------------
@@ -736,6 +808,34 @@ class ManagerReportsTest extends AbstractIntegrationTest {
         assertThat(row.get("capacity").asInt()).isEqualTo(99);
         assertThat(row.get("loadPercent").asInt()).isEqualTo(3);
         assertThat(row.get("trips").asLong()).isZero();
+    }
+
+    /** Sprint 13 B2: pasif öğrencinin (is_active=false) geçerli ataması doluluk `assigned` sayısına girmez. */
+    @Test
+    void occupancy_assigned_excludesInactiveStudents() {
+        User admin = admin();
+        String u = uid();
+        long r = route("Pasif Doluluk " + u, "MORNING", true);
+        long d = driver("Pasif Doluluk Şoför " + u);
+        LocalDate from = LocalDate.of(2096, 1, 1);
+        long active1 = student("Aktif 1 " + u, null, null);
+        long active2 = student("Aktif 2 " + u, null, null);
+        long inactive = student("Pasif " + u, null, null);
+        assign(active1, r, "MORNING", from, null);
+        assign(active2, r, "MORNING", from, null);
+        assign(inactive, r, "MORNING", from, null);
+        trip(r, "MORNING", vehicle(4), d, LocalDate.of(2096, 6, 10), LocalTime.of(7, 0), null, "PLANNED");
+        String url = "/api/reports/occupancy?from=2096-06-01&to=2096-06-30&routeId=" + r;
+
+        JsonNode before = getJson(url, admin).get("routes").get(0);
+        assertThat(before.get("assigned").asLong()).isEqualTo(3);
+        assertThat(before.get("loadPercent").asInt()).isEqualTo(75);
+
+        jdbc.update("update student set is_active = false where id = ?", inactive);
+        JsonNode after = getJson(url, admin).get("routes").get(0);
+        assertThat(after.get("assigned").asLong()).as("pasif öğrenci sayılmaz").isEqualTo(2);
+        assertThat(after.get("capacity").asInt()).isEqualTo(4);
+        assertThat(after.get("loadPercent").asInt()).isEqualTo(50);
     }
 
     // ------------------------------------------------------------------------------------------------

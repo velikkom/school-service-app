@@ -345,7 +345,7 @@ describe("OfflineSyncStrip", () => {
 
   it("yoklama + konum kuyruğu tek sayıda toplanır", () => {
     localStorage.setItem(
-      "ssp.locq.7",
+      "ssp.locq.1.7", // Sprint 13 F1: kullanıcıya bağlı anahtar (userId 1)
       JSON.stringify([
         { lat: 41, lng: 29, recordedAt: "2026-12-21T04:30:00Z" },
         { lat: 41.1, lng: 29.1, recordedAt: "2026-12-21T04:30:10Z" },
@@ -358,10 +358,18 @@ describe("OfflineSyncStrip", () => {
   });
 
   it("yalnız konum bekliyorsa 'Şimdi gönder' yok", () => {
-    localStorage.setItem("ssp.locq.7", JSON.stringify([{ lat: 41, lng: 29, recordedAt: "2026-12-21T04:30:00Z" }]));
+    localStorage.setItem("ssp.locq.1.7", JSON.stringify([{ lat: 41, lng: 29, recordedAt: "2026-12-21T04:30:00Z" }]));
     renderWithClient(<OfflineSyncStrip tripId={7} outbox={outbox()} />);
     expect(within(strip()).getByText("1 kayıt telefonda bekliyor")).toBeInTheDocument();
     expect(within(strip()).queryByRole("button", { name: /şimdi gönder/i })).toBeNull();
+  });
+
+  it("başka kullanıcının ve eski biçimli konum kuyruğu sayılmaz", () => {
+    const pts = JSON.stringify([{ lat: 41, lng: 29, recordedAt: "2026-12-21T04:30:00Z" }]);
+    localStorage.setItem("ssp.locq.2.7", pts); // başka kullanıcı
+    localStorage.setItem("ssp.locq.7", pts); // Sprint 5–12 eski anahtar
+    renderWithClient(<OfflineSyncStrip tripId={7} outbox={outbox()} />);
+    expect(strip()).toBeEmptyDOMElement();
   });
 
   it("çevrimdışı ve kuyruk boş: bilgilendirici uyarı", () => {

@@ -8,6 +8,7 @@ import com.okulservisi.backend.common.web.ApiError;
 import com.okulservisi.backend.contract.dto.request.ContractCreateRequest;
 import com.okulservisi.backend.contract.dto.response.ContractResponse;
 import com.okulservisi.backend.contract.dto.request.ContractUpdateRequest;
+import com.okulservisi.backend.contract.repository.ContractRepository;
 import com.okulservisi.backend.parent.entity.Parent;
 import com.okulservisi.backend.parent.repository.ParentRepository;
 import com.okulservisi.backend.parent.entity.ParentStudentLink;
@@ -54,6 +55,9 @@ class ContractControllerTest extends AbstractIntegrationTest {
 
     @Autowired
     private ParentStudentLinkRepository parentStudentLinkRepository;
+
+    @Autowired
+    private ContractRepository contractRepository;
 
     private HttpHeaders authHeaderFor(User user) {
         String token = jwtService.generateAccessToken(user.getId(), user.getEmail(), user.getRole());
@@ -268,5 +272,88 @@ class ContractControllerTest extends AbstractIntegrationTest {
                     .isEqualTo(HttpStatus.FORBIDDEN);
         }
         assertThat(student).isNotNull();
+    }
+
+    // ------------------------------------------------------------------ Sprint 13 B1: süresiz (endDate=null) çakışma
+
+    private ResponseEntity<String> postContract(User admin, Long studentId, LocalDate start, LocalDate end) {
+        return restTemplate().exchange("/api/contracts", HttpMethod.POST,
+                new HttpEntity<>(createRequest(studentId, start, end), authHeaderFor(admin)), String.class);
+    }
+
+    @Test
+    void create_openEnded_overlapsExistingContractStartingLater_returns409() {
+        User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
+        Student student = createStudent("Süresiz Çakışma Öğrenci");
+        assertThat(postContract(admin, student.getId(), LocalDate.of(2027, 1, 1), LocalDate.of(2027, 6, 30))
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        // Yeni sözleşme mevcut olandan ÖNCE başlıyor ama bitişi yok → ileride başlayan sözleşmeyi kapsar.
+        assertThat(postContract(admin, student.getId(), LocalDate.of(2026, 9, 1), null).getStatusCode())
+                .as("süresiz yeni sözleşme, daha sonra başlayan ACTIVE sözleşmeyle çakışır")
+                .isEqualTo(HttpStatus.CONFLICT);
+        // Mevcut sözleşme bittikten sonra başlayan süresiz sözleşme çakışmaz.
+        assertThat(postContract(admin, student.getId(), LocalDate.of(2027, 7, 1), null).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void create_bothOpenEnded_overlap_returns409_andBoundedBeforeOpenEnded_isAllowed() {
+        User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
+        Student student = createStudent("Çift Süresiz Öğrenci");
+        assertThat(postContract(admin, student.getId(), LocalDate.of(2027, 1, 1), null).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        assertThat(postContract(admin, student.getId(), LocalDate.of(2028, 1, 1), null).getStatusCode())
+                .as("iki süresiz sözleşme her zaman çakışır (sonra başlasa da)").isEqualTo(HttpStatus.CONFLICT);
+        assertThat(postContract(admin, student.getId(), LocalDate.of(2026, 1, 1), null).getStatusCode())
+                .as("iki süresiz sözleşme her zaman çakışır (önce başlasa da)").isEqualTo(HttpStatus.CONFLICT);
+        // Sınır: süresiz sözleşmenin başladığı gün biten aralık çakışır; bir gün önce biten çakışmaz.
+        assertThat(postContract(admin, student.getId(), LocalDate.of(2026, 1, 1), LocalDate.of(2027, 1, 1))
+                .getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(postContract(admin, student.getId(), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31))
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void repository_findOverlappingActive_handlesNullEndDateDirectly() {
+        User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
+        Student student = createStudent("Depo Çakışma Öğrenci");
+        Student other = createStudent("Depo Diğer Öğrenci");
+        ContractResponse later = restTemplate().exchange("/api/contracts", HttpMethod.POST,
+                new HttpEntity<>(createRequest(student.getId(), LocalDate.of(2027, 1, 1), LocalDate.of(2027, 6, 30)),
+                        authHeaderFor(admin)), ContractResponse.class).getBody();
+        assertThat(later).isNotNull();
+
+        // endDate NULL doğrudan geçirilir (eskiden sorgu bunu sessizce "çakışma yok" sayıyordu).
+        assertThat(contractRepository.findOverlappingActive(student.getId(), LocalDate.of(2026, 9, 1), null, 0L))
+                .extracting(c -> c.getId()).containsExactly(later.id());
+        assertThat(contractRepository.findOverlappingActive(student.getId(), LocalDate.of(2027, 6, 30), null, 0L))
+                .as("tam bitiş günü başlayan süresiz aralık çakışır").hasSize(1);
+        assertThat(contractRepository.findOverlappingActive(student.getId(), LocalDate.of(2027, 7, 1), null, 0L))
+                .isEmpty();
+        assertThat(contractRepository.findOverlappingActive(student.getId(), LocalDate.of(2026, 9, 1), null,
+                later.id())).as("hariç tutulan sözleşme sayılmaz").isEmpty();
+        assertThat(contractRepository.findOverlappingActive(other.getId(), LocalDate.of(2026, 9, 1), null, 0L))
+                .as("başka öğrencinin sözleşmesi sayılmaz").isEmpty();
+        // Sınırlı aralık davranışı değişmedi.
+        assertThat(contractRepository.findOverlappingActive(student.getId(), LocalDate.of(2026, 1, 1),
+                LocalDate.of(2026, 12, 31), 0L)).isEmpty();
+        assertThat(contractRepository.findOverlappingActive(student.getId(), LocalDate.of(2026, 1, 1),
+                LocalDate.of(2027, 1, 1), 0L)).hasSize(1);
+    }
+
+    @Test
+    void repository_findOverlappingActive_existingOpenEnded_matchesAnyLaterRange() {
+        User admin = TestUsers.createUser(userRepository, passwordEncoder, Role.ADMIN, true);
+        Student student = createStudent("Depo Süresiz Mevcut");
+        assertThat(postContract(admin, student.getId(), LocalDate.of(2027, 1, 1), null).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(contractRepository.findOverlappingActive(student.getId(), LocalDate.of(2030, 1, 1),
+                LocalDate.of(2030, 2, 1), 0L)).hasSize(1);
+        assertThat(contractRepository.findOverlappingActive(student.getId(), LocalDate.of(2026, 1, 1), null, 0L))
+                .hasSize(1);
+        assertThat(contractRepository.findOverlappingActive(student.getId(), LocalDate.of(2026, 1, 1),
+                LocalDate.of(2026, 12, 31), 0L)).isEmpty();
     }
 }
