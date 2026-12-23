@@ -154,7 +154,7 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
 - **institution_settings**(id — tek satır, name, address, phone, report_header_note,
   default_monthly_fee numeric(12,2) NULL)
   - V28 (2026-12-23, Sprint 12): `payment_due_day SMALLINT NULL CHECK (1..28)`, `reminder_days_before SMALLINT
-    NOT NULL DEFAULT 3 CHECK (0..10)`. Hatırlatma tekrarı `notification.event_key` ile önlenir (yeni tablo yok); bkz. API.md §32.
+    NOT NULL DEFAULT 3 CHECK (0..10)`. Hatırlatma tekrarı `notification.event_key` ile önlenir (yeni tablo yok); bkz. API.md §32 Son hatırlatma zamanı için kısmi ifade index'i `idx_notification_payment_reminder_student (split_part(event_key, ':', 2), created_at) WHERE event_key LIKE 'pay-due:%' OR 'pay-late:%' OR 'pay-manual:%'`.
   - `default_monthly_fee`: 2026-10-25'te veli öz-kayıt sihirbazı için eklendi (V12) — ADMIN tarafından
     `/api/settings` üzerinden ayarlanır. `NULL` iken veli öz-kayıt akışı `409` ile reddedilir ("kurum
     henüz varsayılan ücret belirlememiş").

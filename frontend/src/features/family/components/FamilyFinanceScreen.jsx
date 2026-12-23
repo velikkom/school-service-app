@@ -22,6 +22,7 @@ import { studentsService } from "@/features/students/service/studentsService";
 import ChildSwitcher from "@/components/ui/ChildSwitcher";
 import { useSelectedChild } from "@/features/students/hooks/useSelectedChild";
 import { familyKeys } from "@/features/family/hooks/keys";
+import { dueDayText, overdueDaysText, paymentDueInfo } from "@/features/family/lib/paymentDue";
 import styles from "../style/family.module.scss";
 
 const methodLabel = (m) => PAYMENT_METHOD_LABELS[m] ?? (m ? "Diğer" : "—");
@@ -243,6 +244,30 @@ function StatementCard({ statementQuery, student, docs }) {
   );
 }
 
+/** §32: gecikmiş dönem varsa uyarı; son ödeme günü ayarlıysa bilgi satırı (ekstre ek alanlarından). */
+function PaymentDueNotice({ statement }) {
+  if (!statement) return null;
+  const info = paymentDueInfo(statement);
+  const dueText = dueDayText(info.dueDay);
+  if (info.isOverdue) {
+    const daysText = overdueDaysText(info.daysOverdue);
+    return (
+      <Notice tone="warn" title="Gecikmiş ödemeniz var" role="status">
+        Geciken tutar <b>{formatMoney(info.overdueAmount)}</b>
+        {daysText ? ` · ${daysText}` : ""}.{dueText ? ` ${dueText}.` : ""} Ödeme yaptıysanız kurum kaydettiğinde bu uyarı kalkar.
+      </Notice>
+    );
+  }
+  if (dueText) {
+    return (
+      <Notice tone="info" icon="pi-calendar">
+        {dueText}.
+      </Notice>
+    );
+  }
+  return null;
+}
+
 function ChildFinance({ student }) {
   const docs = useDocOpener();
   const statement = useQuery({
@@ -251,6 +276,7 @@ function ChildFinance({ student }) {
   });
   return (
     <>
+      <PaymentDueNotice statement={statement.data} />
       <ContractSummary student={student} statement={statement.data} />
       <div className="grid-2">
         <ChargesCard student={student} />

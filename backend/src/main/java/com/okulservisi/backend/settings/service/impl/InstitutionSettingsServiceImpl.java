@@ -43,6 +43,14 @@ public class InstitutionSettingsServiceImpl implements InstitutionSettingsServic
         if (request.defaultMonthlyFee() != null) {
             settings.setDefaultMonthlyFee(request.defaultMonthlyFee());
         }
+        // §32: 0 → kapalı (null). Aralık doğrulaması istek DTO'sunda (400).
+        if (request.paymentDueDay() != null) {
+            int day = request.paymentDueDay();
+            settings.setPaymentDueDay(day == 0 ? null : (short) day);
+        }
+        if (request.reminderDaysBefore() != null) {
+            settings.setReminderDaysBefore(request.reminderDaysBefore().shortValue());
+        }
         return institutionSettingsRepository.save(settings);
     }
 

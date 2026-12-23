@@ -17,6 +17,7 @@ import { useSettings, useUpdateSettings } from "../hooks/useSettings";
 import { buildSettingsPatch, makeSettingsSchema, settingsToForm } from "../schemas/settingsSchema";
 import styles from "../style/settings.module.scss";
 import PhoneInput from "@/components/ui/PhoneInput";
+import PaymentReminderForm from "./PaymentReminderForm";
 
 function SettingsForm({ settings }) {
   const update = useUpdateSettings();
@@ -75,7 +76,7 @@ function SettingsForm({ settings }) {
   );
 }
 
-/** ADMIN "Kurum Ayarları" (/ayarlar): GET + yarı-kısmi PATCH (yalnız değişen alanlar). */
+/** ADMIN "Kurum Ayarları" (/ayarlar): GET + yarı-kısmi PATCH (yalnız değişen alanlar); ödeme hatırlatmaları (§32). */
 export default function SettingsScreen() {
   const query = useSettings();
   return (
@@ -85,6 +86,11 @@ export default function SettingsScreen() {
         <Card title="Kurum bilgileri">
           <QueryState query={query} loadingRows={4}>
             {(data) => <SettingsForm settings={data} />}
+          </QueryState>
+        </Card>
+        <Card title="Ödeme hatırlatmaları" subtitle="Son ödeme günü ve velilere giden otomatik hatırlatmalar" id="odeme-hatirlatmalari">
+          <QueryState query={query} loadingRows={2}>
+            {(data) => <PaymentReminderForm settings={data} />}
           </QueryState>
         </Card>
       </div>

@@ -29,6 +29,9 @@ import { paymentsService } from "@/features/payments/service/paymentsService";
 import { studentsService } from "@/features/students/service/studentsService";
 import { PAYMENT_INVALIDATE, paymentKeys } from "@/features/payments/hooks/keys";
 import { paymentSchema } from "@/features/payments/schemas/paymentSchema";
+import { usePaymentsTab } from "@/features/payments/hooks/usePaymentsTab";
+import DebtorsTab from "./DebtorsTab";
+import styles from "../style/payments.module.scss";
 
 const METHOD_OPTIONS = mapOptions(PAYMENT_METHOD_LABELS);
 
@@ -47,13 +50,54 @@ export async function openDocument(path) {
   }
 }
 
-/** /odemeler (ADMIN) — ödeme listesi, "Ödeme kaydet", iptal (onaylı), makbuz. */
+const TABS = [
+  { key: "odemeler", label: "Ödemeler", icon: "pi-wallet" },
+  { key: "borclular", label: "Borçlu veliler", icon: "pi-exclamation-circle" },
+];
+const TAB_KEYS = TABS.map((t) => t.key);
+
+/** Sekme çubuğu (`role="tablist"`); seçili sekme URL'de (`?tab=borclular`). */
+function PaymentTabs({ current, onChange }) {
+  return (
+    <div className={styles.tabs} role="tablist" aria-label="Ödeme sekmeleri">
+      {TABS.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          role="tab"
+          id={`pay-tab-${t.key}`}
+          aria-selected={current === t.key}
+          aria-controls={`pay-panel-${t.key}`}
+          className={`${styles.tab} ${current === t.key ? styles.tabOn : ""}`}
+          onClick={() => onChange(t.key)}
+        >
+          <i className={`pi ${t.icon}`} aria-hidden="true" />
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PaymentsContent() {
+  const [tab, setTab] = usePaymentsTab(TAB_KEYS, "odemeler");
+  return (
+    <div className="stack-lg">
+      <PaymentTabs current={tab} onChange={setTab} />
+      <div role="tabpanel" id={`pay-panel-${tab}`} aria-labelledby={`pay-tab-${tab}`}>
+        {tab === "borclular" ? <DebtorsTab /> : <PaymentList />}
+      </div>
+    </div>
+  );
+}
+
+/** /odemeler (ADMIN) — "Ödemeler" (liste, kaydet, iptal, makbuz) ve "Borçlu veliler" (§32) sekmeleri. */
 export default function PaymentsScreen() {
   return (
     <>
       <PageMeta title="Ödemeler" crumb="Finans" />
       <Suspense fallback={<ScreenState kind="loading" />}>
-        <PaymentList />
+        <PaymentsContent />
       </Suspense>
     </>
   );

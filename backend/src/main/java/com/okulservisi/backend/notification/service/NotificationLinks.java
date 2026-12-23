@@ -19,6 +19,8 @@ public final class NotificationLinks {
     public static final String ENROLLMENT_QUEUE = "/ogrenci-kayit-talepleri";
     public static final String REGISTRATION_QUEUE = "/kayit-talepleri";
     public static final String NOTIFICATIONS = "/bildirimler";
+    /** §32 ödeme hatırlatmaları (veli "Ödemeler" ekranı). */
+    public static final String PAYMENTS = "/odemeler";
 
     private NotificationLinks() {
     }

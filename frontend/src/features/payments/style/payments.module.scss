@@ -1,0 +1,256 @@
+@use "tokens" as *;
+
+// ── Sekmeler (raporlar/seferler deseniyle aynı) ───────────
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: var(--s3) 14px;
+  min-height: var(--tap);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink-3);
+  border-bottom: 2.5px solid transparent;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+  }
+}
+
+.tabOn {
+  color: var(--ink);
+  border-bottom-color: var(--brand);
+}
+
+// ── Özet kutucukları ──────────────────────────────────────
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--s3);
+
+  @include mobile {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.tile_danger {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.tileLabel {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.tileValue {
+  @include mono;
+  font-size: 22px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tileValueSmall {
+  font-family: inherit;
+  font-size: 16px;
+}
+
+// ── Liste kartı ───────────────────────────────────────────
+.card {
+  @include card;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s3);
+  padding: var(--s4) var(--s5);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+
+  @include mobile {
+    padding: var(--s3) var(--s4);
+  }
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s3);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-left: auto;
+
+  @include mobile {
+    width: 100%;
+
+    > :global(.p-button) {
+      flex: 1 1 auto;
+      justify-content: center;
+      min-height: var(--tap);
+    }
+  }
+}
+
+.body {
+  min-width: 0;
+}
+
+.foot {
+  padding: var(--s3) var(--s5);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+
+.table {
+  min-width: 0;
+  max-width: 100%;
+
+  :global(.p-datatable-wrapper) {
+    overflow-x: auto;
+  }
+}
+
+.right {
+  text-align: right !important;
+}
+
+.actionsCell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.studentLink {
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+
+  &:hover {
+    color: var(--brand);
+  }
+}
+
+.stackCell {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.parentList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+}
+
+.tel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--brand);
+  white-space: nowrap;
+
+  :global(.pi) {
+    font-size: 12px;
+  }
+}
+
+// ── Gecikme göstergesi (ikon + metin + renk) ──────────────
+.overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+
+  :global(.pi) {
+    font-size: 13px;
+  }
+}
+
+.overdue_none,
+.overdue_neutral {
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+.overdue_warn {
+  color: var(--warn);
+}
+
+.overdue_danger {
+  color: var(--danger);
+}
+
+@include mobile {
+  .table {
+    :global(.p-datatable-tbody > tr > td) {
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+
+    :global(.p-datatable-tbody > tr > td).actionsCell {
+      white-space: normal;
+    }
+  }
+
+  .parentList li {
+    align-items: flex-end;
+  }
+}

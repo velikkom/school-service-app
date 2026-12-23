@@ -848,6 +848,18 @@ Anahtar `pay-manual:<studentId>:<YYYY-MM-DD>` → aynı öğrenciye günde bir k
 → `200 { sent: [studentId..], skipped: [{ studentId, reason }], recipientCount }`; `reason` ∈ `NO_DEBT`,
 `NO_PARENT`, `ALREADY_SENT_TODAY`, `NOT_FOUND`. Hepsi atlansa da `200`.
 
+Uygulama notları (2026-12-23, backend teslimi):
+- Yaklaşan penceresi `dueDate − reminderDaysBefore ≤ bugün ≤ dueDate`; gecikti `dueDate < bugün` ve `dueDate ≥ bugün − 45`.
+  Metinlerde öğrencinin ad soyadı kullanılır. Zamanlayıcı `app.notifications.scheduler.enabled=false` ile kapanır.
+- Borçlu listesinde `dueDate` en eski ödenmemiş dönemin son ödeme tarihidir (henüz gecikmemiş olabilir). Son ödeme
+  günü yokken listede `daysOverdue`/`dueDate` `null`, ekstrede `daysOverdue` 0 ve `overdueAmount` "0.00".
+  `minDaysOverdue` `null` gecikmeyi 0 sayar. `totals` süzülmüş satırlar üzerinden. Sıra eşitliğinde Türkçe ad sırası.
+- `parents` aktif bağı olan tüm velileri gösterir (hesabı pasif olsa da, telefonla arama için); hatırlatma yalnız hesabı
+  aktif velilere gider, hiçbiri yoksa `NO_PARENT`. Elle hatırlatmada kontrol sırası NOT_FOUND → NO_DEBT → NO_PARENT →
+  ALREADY_SENT_TODAY; yinelenen id bir kez işlenir; `recipientCount` farklı veli hesabı sayısı.
+- `minDaysOverdue`/`schoolId` sayı değilse veya `minDaysOverdue` negatifse `400`; bilinmeyen `schoolId` boş liste.
+- CSV'de telefon `0532 123 45 67` biçiminde yazılır (Excel baştaki 0'ı silmesin).
+
 Frontend:
 - `/ayarlar`: "Ödeme" bölümü — son ödeme günü (boş = kapalı) ve kaç gün önce hatırlatılacağı.
 - `/odemeler` (ADMIN) içinde ya da yeni "Borçlu veliler" sekmesi/sayfası: liste, filtreler, satır başına "Hatırlat",
