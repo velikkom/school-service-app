@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { errorMessage } from "@/lib/http/apiError";
+import { isFutureRecordedAtError, restampIso, toServerTime } from "@/lib/time/serverClock";
 import { useSendLocation, useSendLocationBatch } from "@/features/trips/action/useTripActions";
 import {
   BATCH_SIZE,
@@ -14,9 +15,11 @@ import {
   isNetworkFailure,
   isShareRemembered,
   pickBetterFix,
+  purgeLegacyQueues,
   readQueue,
   rememberShare,
   removeFromQueue,
+  restampQueue,
   shouldSend,
   shouldSendFallback,
 } from "@/features/trips/lib/locationThrottle";
@@ -63,10 +66,14 @@ function toFix(pos) {
 
 /**
  * DRIVER sürekli konum paylaşımı (Sprint 5): watchPosition + gönderim kısıtı, çevrimdışı localStorage
- * kuyruğu (ssp.locq.<tripId>) ve toplu gönderim, Wake Lock, sefer bazında hatırlanan paylaşım
- * (ssp.locshare.<tripId>) ile sayfa yeniden açılınca otomatik devam.
+ * kuyruğu ve toplu gönderim, Wake Lock, sefer bazında hatırlanan paylaşım (ssp.locshare.<tripId>) ile sayfa
+ * yeniden açılınca otomatik devam.
+ *
+ * Sprint 13: kuyruk oturumdaki kullanıcıya (userId parametresi) bağlıdır (ssp.locq.<userId>.<tripId>; kullanıcı bilinmiyorsa
+ * kuyruğa alınmaz); recordedAt sunucu saatine göre damgalanır, "recordedAt gelecekte olamaz" (400) alan nokta/
+ * parça bir kez yeniden damgalanıp tekrar gönderilir.
  */
-export function useLocationTracker(tripId) {
+export function useLocationTracker(tripId, userId = null) {
   const sendOne = useSendLocation(tripId);
   const sendBatch = useSendLocationBatch(tripId);
 
@@ -134,7 +141,7 @@ export function useLocationTracker(tripId) {
       bestBad.current = null;
       if (forget) forgetShare(tripId);
       if (clear) {
-        clearQueue(tripId);
+        clearQueue(userId, tripId);
         if (mountedRef.current) setPendingCount(0);
       }
       if (mountedRef.current) {
@@ -142,7 +149,7 @@ export function useLocationTracker(tripId) {
         setShowIntro(false);
       }
     },
-    [tripId, releaseWakeLock]
+    [tripId, userId, releaseWakeLock]
   );
 
   /** 409/403/404: paylaşım biter, hatırlanan durum ve kuyruk silinir. true → işlem durdu. */
@@ -168,23 +175,30 @@ export function useLocationTracker(tripId) {
   const flush = useCallback(async () => {
     if (flushing.current) return;
     if (!isOnline()) {
-      if (mountedRef.current) setPendingCount(readQueue(tripId).length);
+      if (mountedRef.current) setPendingCount(readQueue(userId, tripId).length);
       return;
     }
     flushing.current = true;
+    let restamped = false; // saat kayması düzeltmesi bu turda en çok bir kez
     try {
       // Depolama yazılamazsa aynı parça tekrar okunur: döngü en çok kuyruk kapasitesi kadar döner.
       for (let round = 0; round <= QUEUE_MAX / BATCH_SIZE; round += 1) {
-        const queue = readQueue(tripId);
+        const queue = readQueue(userId, tripId);
         if (!queue.length) break;
         const part = queue.slice(0, BATCH_SIZE);
         try {
           await postBatch(part);
-          removeFromQueue(tripId, part);
+          removeFromQueue(userId, tripId, part);
         } catch (err) {
           if (handleFatal(err)) return;
+          if (!restamped && isFutureRecordedAtError(err)) {
+            // Telefon saati ileride: kuyruk güncel sunucu saat farkıyla yeniden damgalanır, parça tekrar denenir.
+            restamped = true;
+            restampQueue(userId, tripId, restampIso);
+            continue;
+          }
           if (err?.status === 400) {
-            removeFromQueue(tripId, part); // geçersiz parça atılır
+            removeFromQueue(userId, tripId, part); // geçersiz parça atılır
             continue;
           }
           break; // ağ/sunucu hatası: sonra tekrar
@@ -192,9 +206,9 @@ export function useLocationTracker(tripId) {
       }
     } finally {
       flushing.current = false;
-      if (mountedRef.current) setPendingCount(readQueue(tripId).length);
+      if (mountedRef.current) setPendingCount(readQueue(userId, tripId).length);
     }
-  }, [tripId, handleFatal, postBatch]);
+  }, [tripId, userId, handleFatal, postBatch]);
 
   // ---- tek nokta gönderimi (ya da kuyruğa alma) ----
   const dispatch = useCallback(
@@ -205,26 +219,33 @@ export function useLocationTracker(tripId) {
       prevSent.current = { lat: fix.lat, lng: fix.lng, at: now };
       windowStart.current = now;
       bestBad.current = null;
-      const recordedAt = new Date(Math.min(fix.timestamp ?? now, now)).toISOString();
-      const point = { lat: fix.lat, lng: fix.lng, recordedAt };
+      // Sunucu saatine göre (telefon saati kayık olabilir); konum anı "şimdi"den ileri olamaz.
+      let point = { lat: fix.lat, lng: fix.lng, recordedAt: new Date(toServerTime(Math.min(fix.timestamp ?? now, now))).toISOString() };
       try {
         if (!isOnline()) {
-          const n = enqueuePoint(tripId, point);
+          const n = enqueuePoint(userId, tripId, point);
           if (mountedRef.current) setPendingCount(n);
           setProblemSafe(PROBLEMS.offline);
           return false;
         }
-        await postOne(point);
+        try {
+          await postOne(point);
+        } catch (err) {
+          if (!isFutureRecordedAtError(err)) throw err;
+          // 400 yanıtının Date başlığıyla saat farkı öğrenildi: bir kez yeniden damgalanıp tekrar gönderilir.
+          point = { ...point, recordedAt: restampIso(point.recordedAt) };
+          await postOne(point);
+        }
         if (mountedRef.current) {
-          setLastSentAt(recordedAt);
+          setLastSentAt(point.recordedAt);
           setProblem(null);
         }
-        if (readQueue(tripId).length) flush();
+        if (readQueue(userId, tripId).length) flush();
         return true;
       } catch (err) {
         if (handleFatal(err)) return false;
         if (isNetworkFailure(err, isOnline())) {
-          const n = enqueuePoint(tripId, point);
+          const n = enqueuePoint(userId, tripId, point);
           if (mountedRef.current) setPendingCount(n);
           setProblemSafe(PROBLEMS.offline);
         } else {
@@ -235,7 +256,7 @@ export function useLocationTracker(tripId) {
         busy.current = false;
       }
     },
-    [tripId, flush, handleFatal, postOne, setProblemSafe]
+    [tripId, userId, flush, handleFatal, postOne, setProblemSafe]
   );
 
   // ---- konum geldi ----
@@ -334,6 +355,7 @@ export function useLocationTracker(tripId) {
     // Hatırlanan paylaşım bir sonraki turda sürdürülür (etki gövdesinde doğrudan setState yok; StrictMode'un
     // çift kurulumunda ilk zamanlayıcı temizlenir).
     const resume = setTimeout(() => {
+      purgeLegacyQueues(); // kullanıcıya bağlı olmayan eski kuyruk (ssp.locq.<tripId>) gönderilmez, silinir
       if (isShareRemembered(tripId)) start({ auto: true });
       flush(); // bekleyen sayısını da günceller
     }, 0);
@@ -360,9 +382,9 @@ export function useLocationTracker(tripId) {
       heartbeat.current = null;
       releaseWakeLock();
     };
-    // Yalnız sefer değişince yeniden kurulur.
+    // Yalnız sefer ya da oturumdaki kullanıcı değişince yeniden kurulur.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tripId]);
+  }, [tripId, userId]);
 
   return {
     sharing,

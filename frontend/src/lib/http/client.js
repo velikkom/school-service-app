@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/http/apiError";
+import { recordServerDate } from "@/lib/time/serverClock";
 
 const CSRF_COOKIE_NAME = "ssp_csrf";
 const CSRF_HEADER_NAME = "X-CSRF-Token";
@@ -58,11 +59,19 @@ export async function request(path, options = {}) {
   }
 
   let res;
+  const sentAt = Date.now();
   try {
     res = await fetch(`/api${path}`, { method, headers: finalHeaders, body, signal, credentials: "same-origin", cache: "no-store" });
   } catch (err) {
     if (err?.name === "AbortError") throw err;
     throw new ApiError({ status: 0, error: "NETWORK_ERROR", message: "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.", path });
+  }
+  // Sunucu saat farkı (Sprint 13 F2): BFF'ten gelen her yanıtın Date başlığı ölçülür. Hata yanıtları da dahil —
+  // "recordedAt gelecekte olamaz" (400) yanıtı, yeniden damgalamadan önce farkı öğrenmemizi sağlar.
+  try {
+    recordServerDate(res.headers?.get?.("date"), sentAt, Date.now());
+  } catch {
+    // ölçüm isteği etkilemez
   }
 
   const text = await res.text();

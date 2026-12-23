@@ -14,7 +14,7 @@ public final class PaymentReminderLabels {
 
     public static final String DUE_TITLE = "Servis ücreti hatırlatması";
     public static final String LATE_TITLE = "Ödeme gecikti";
-    public static final String MANUAL_TITLE = "Servis ücreti hatırlatması";
+    public static final String MANUAL_TITLE = "Ödeme hatırlatması";
 
     private PaymentReminderLabels() {
     }

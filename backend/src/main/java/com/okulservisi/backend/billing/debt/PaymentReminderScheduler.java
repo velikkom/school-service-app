@@ -10,7 +10,8 @@ import org.springframework.stereotype.Component;
 /**
  * docs/API.md §32 "Otomatik hatırlatmalar" — her gün 10:00 (Europe/Istanbul). "Nasıl" {@link PaymentReminderService}
  * içindedir; bu sınıf yalnız "ne zaman"ı belirler. Saat enjekte edilen {@link Clock}'tan okunur; testler
- * {@link #run(LocalDate)} metodunu doğrudan çağırır. Cron tetiklemesi §28 zamanlayıcılarıyla aynı
+ * {@link #run(LocalDate)} metodunu doğrudan çağırır (sonucu döndüren odur; {@code @Scheduled} {@link #runDaily()}
+ * {@code void}'dir — Sprint 13 B6). Cron tetiklemesi §28 zamanlayıcılarıyla aynı
  * {@code app.notifications.scheduler.enabled=false} ayarıyla kapatılır (testlerde kapalı). Olay anahtarları
  * deterministik olduğundan metot istenildiği kadar yeniden çalıştırılabilir; sunucu birkaç gün kapalı kalsa da
  * "yaklaşan" penceresi içinde yetişir.
@@ -26,11 +27,11 @@ public class PaymentReminderScheduler {
     private boolean cronEnabled = true;
 
     @Scheduled(cron = "0 0 10 * * *", zone = "Europe/Istanbul")
-    public PaymentReminderService.AutoRunResult runDaily() {
+    public void runDaily() {
         if (!cronEnabled) {
-            return new PaymentReminderService.AutoRunResult(0, 0);
+            return;
         }
-        return run(LocalDate.now(clock.withZone(StudentDebtService.ZONE)));
+        run(LocalDate.now(clock.withZone(StudentDebtService.ZONE)));
     }
 
     /** @param today Europe/Istanbul günü. */

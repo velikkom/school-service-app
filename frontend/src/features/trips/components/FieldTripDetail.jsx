@@ -241,7 +241,7 @@ function FieldTripBody({ trip, role }) {
           </Card>
         )}
 
-        {tab === "konum" && <LocationTab trip={trip} mode={role === "DRIVER" ? "driver" : "hostess"} />}
+        {tab === "konum" && <LocationTab trip={trip} mode={role === "DRIVER" ? "driver" : "hostess"} userId={userId} />}
 
         {tab === "olaylar" && (
           <Card title="Operasyon kayıtları" padded={false}>

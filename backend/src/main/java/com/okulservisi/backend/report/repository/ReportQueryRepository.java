@@ -145,10 +145,14 @@ public class ReportQueryRepository {
         return result;
     }
 
-    /** §31 occupancy — aktif güzergâhlar ve {@code onDate} tarihindeki aktif atama sayısı (güzergâhın yönünde). */
+    /**
+     * §31 occupancy — aktif güzergâhlar ve {@code onDate} tarihindeki aktif atama sayısı (güzergâhın yönünde).
+     * Pasif öğrencilerin ({@code student.is_active = false}) atamaları sayılmaz (Sprint 13 B2).
+     */
     public List<RouteAssigned> activeRoutesWithAssigned(LocalDate onDate, Long routeId) {
         StringBuilder sql = new StringBuilder()
                 .append("SELECT rt.id, rt.name, rt.direction, (SELECT count(*) FROM student_route_assignment a ")
+                .append("JOIN student s ON s.id = a.student_id AND s.is_active = TRUE ")
                 .append("WHERE a.route_id = rt.id AND a.direction = rt.direction AND a.valid_from <= :onDate ")
                 .append("AND COALESCE(a.valid_to, DATE '9999-12-31') >= :onDate) ")
                 .append("FROM route rt WHERE rt.is_active = TRUE");

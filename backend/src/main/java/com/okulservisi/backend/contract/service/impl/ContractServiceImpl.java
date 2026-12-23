@@ -51,11 +51,6 @@ public class ContractServiceImpl implements ContractService {
     /** Henüz var olmayan bir kaydı "hariç tutmak" için kullanılan, hiçbir gerçek ID ile çakışmayan değer. */
     private static final Long NO_EXCLUSION = 0L;
 
-    /**
-     * Süresiz (endDate==null) sözleşme için "üst sınır yok" sentinel'i — bkz. {@link #assertNoOverlap}.
-     */
-    private static final LocalDate FAR_FUTURE = LocalDate.of(9999, 12, 31);
-
     private final ContractRepository contractRepository;
     private final StudentRepository studentRepository;
     private final StudentAccessGuard studentAccessGuard;
@@ -210,9 +205,9 @@ public class ContractServiceImpl implements ContractService {
     }
 
     private void assertNoOverlap(Long studentId, LocalDate startDate, LocalDate endDate, Long excludingId) {
-        LocalDate effectiveEndDate = endDate == null ? FAR_FUTURE : endDate;
+        // endDate == null (süresiz) sorgunun kendisinde ele alınır (ContractRepository.findOverlappingActive).
         List<Contract> overlapping =
-                contractRepository.findOverlappingActive(studentId, startDate, effectiveEndDate, excludingId);
+                contractRepository.findOverlappingActive(studentId, startDate, endDate, excludingId);
         if (!overlapping.isEmpty()) {
             throw new ConflictException(
                     "Bu öğrenci için tarih aralığı çakışan başka bir ACTIVE sözleşme zaten var.");

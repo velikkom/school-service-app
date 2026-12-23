@@ -56,10 +56,11 @@ export function useOnlineStatus() {
 }
 
 /**
- * Sprint 5 konum kuyruğunun (ssp.locq.<tripId>) bekleyen nokta sayısı. Konum kuyruğu kendi modülünde yazılır
+ * Oturumdaki kullanıcının konum kuyruğunun (ssp.locq.<userId>.<tripId>) bekleyen nokta sayısı. Konum kuyruğu kendi modülünde yazılır
  * ve değişiklik olayı yaymaz; sayaç 2 sn'de bir (ve online/offline/storage olaylarında) depodan okunur.
  */
 export function useLocationPendingCount(tripId) {
+  const userId = useAuth().user?.id ?? null;
   const subscribe = useCallback((cb) => {
     const t = setInterval(cb, LOCATION_POLL_MS);
     window.addEventListener("storage", cb);
@@ -72,7 +73,7 @@ export function useLocationPendingCount(tripId) {
   }, []);
   return useSyncExternalStore(
     subscribe,
-    () => (tripId == null ? 0 : readQueue(tripId).length),
+    () => (tripId == null || userId == null ? 0 : readQueue(userId, tripId).length),
     () => 0
   );
 }

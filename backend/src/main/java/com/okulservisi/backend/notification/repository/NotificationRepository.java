@@ -93,5 +93,20 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     boolean existsByRecipientIdAndEventKey(Long recipientId, String eventKey);
 
+    /** Toplu tekrar kontrolü için (alıcı, olay anahtarı) çifti. */
+    interface RecipientEventKey {
+        Long getRecipientId();
+
+        String getEventKey();
+    }
+
+    /**
+     * Sprint 13 B4: verilen olay anahtarlarından herhangi birine sahip bildirimlerin (alıcı, anahtar) çiftleri, tek
+     * sorguda — {@link #existsByRecipientIdAndEventKey} ile aynı kural (kanal fark etmez), alıcı başına döngü yerine.
+     */
+    @Query("select distinct n.recipient.id as recipientId, n.eventKey as eventKey from Notification n "
+            + "where n.eventKey in :eventKeys")
+    List<RecipientEventKey> findRecipientEventKeys(@Param("eventKeys") Collection<String> eventKeys);
+
     long countByRecipientIdAndEventKey(Long recipientId, String eventKey);
 }

@@ -78,9 +78,20 @@ export function chunk(items, size = BATCH_SIZE) {
 }
 
 // ---- localStorage ----
+//
+// Konum kuyruğu oturumdaki kullanıcıya bağlıdır (Sprint 13 F1): anahtar `ssp.locq.<userId>.<tripId>`.
+// Aynı telefonda başka kullanıcı girerse önceki kullanıcının kuyruğu okunmaz/gönderilmez; açık çıkışta
+// kullanıcının kuyrukları silinir (lib/userQueues.js). Sprint 5–12'nin kullanıcıya bağlı olmayan eski anahtarı
+// (`ssp.locq.<tripId>`) kimin olduğu bilinemediği için GÖNDERİLMEZ; görüldüğünde silinir (purgeLegacyQueues).
 
-export const queueKey = (tripId) => `ssp.locq.${tripId}`;
-export const shareKey = (tripId) => `ssp.locshare.${tripId}`;
+export const QUEUE_PREFIX = "ssp.locq.";
+export const SHARE_PREFIX = "ssp.locshare.";
+export const queueKey = (userId, tripId) => `${QUEUE_PREFIX}${userId}.${tripId}`;
+export const queueUserPrefix = (userId) => `${QUEUE_PREFIX}${userId}.`;
+export const legacyQueueKey = (tripId) => `${QUEUE_PREFIX}${tripId}`;
+export const shareKey = (tripId) => `${SHARE_PREFIX}${tripId}`;
+
+const hasScope = (userId, tripId) => userId != null && userId !== "" && tripId != null && tripId !== "";
 
 function defaultStorage() {
   try {
@@ -101,45 +112,117 @@ export function trimQueue(points, max = QUEUE_MAX) {
   return points.length > max ? points.slice(points.length - max) : points;
 }
 
-/** Sefer kuyruğunu okur; bozuk/eksik veri boş dizi döner. */
-export function readQueue(tripId, storage = defaultStorage()) {
-  if (!storage) return [];
+/** Depodaki anahtarları listeler (erişim hatasında o ana kadar okunanlar). */
+function storageKeys(storage) {
+  const out = [];
   try {
-    const parsed = JSON.parse(storage.getItem(queueKey(tripId)) || "[]");
+    for (let i = 0; i < storage.length; i += 1) {
+      const k = storage.key(i);
+      if (k) out.push(k);
+    }
+  } catch {
+    // yok say
+  }
+  return out;
+}
+
+/**
+ * Kullanıcıya bağlı olmayan eski konum kuyruklarını (`ssp.locq.<tripId>`, tek parça) siler; gönderilmez.
+ * Silinen anahtar sayısını döner.
+ */
+export function purgeLegacyQueues(storage = defaultStorage()) {
+  if (!storage) return 0;
+  let n = 0;
+  for (const k of storageKeys(storage)) {
+    if (!k.startsWith(QUEUE_PREFIX)) continue;
+    if (k.slice(QUEUE_PREFIX.length).includes(".")) continue; // yeni biçim: <userId>.<tripId>
+    try {
+      storage.removeItem(k);
+      n += 1;
+    } catch {
+      // yok say
+    }
+  }
+  return n;
+}
+
+/** Kullanıcının bu sefer kuyruğunu okur; kullanıcı/sefer yoksa ya da bozuk/eksik veri boş dizi döner. */
+export function readQueue(userId, tripId, storage = defaultStorage()) {
+  if (!storage || !hasScope(userId, tripId)) return [];
+  try {
+    const parsed = JSON.parse(storage.getItem(queueKey(userId, tripId)) || "[]");
     return Array.isArray(parsed) ? parsed.filter(isPoint) : [];
   } catch {
     return [];
   }
 }
 
-/** Kuyruğu yazar (en çok QUEUE_MAX); boşsa anahtarı siler. */
-export function writeQueue(tripId, points, storage = defaultStorage()) {
-  if (!storage) return;
+/** Kuyruğu yazar (en çok QUEUE_MAX); boşsa anahtarı siler. Kullanıcı yoksa yazılmaz. */
+export function writeQueue(userId, tripId, points, storage = defaultStorage()) {
+  if (!storage || !hasScope(userId, tripId)) return;
   try {
-    if (!points.length) storage.removeItem(queueKey(tripId));
-    else storage.setItem(queueKey(tripId), JSON.stringify(trimQueue(points)));
+    if (!points.length) storage.removeItem(queueKey(userId, tripId));
+    else storage.setItem(queueKey(userId, tripId), JSON.stringify(trimQueue(points)));
   } catch {
     // Kota/erişim hatası: kuyruk kaybedilir, paylaşım sürer.
   }
 }
 
-/** Noktayı kuyruğa ekler; yeni uzunluğu döner. */
-export function enqueuePoint(tripId, point, storage = defaultStorage()) {
-  const next = trimQueue([...readQueue(tripId, storage), point]);
-  writeQueue(tripId, next, storage);
-  return next.length;
+/** Noktayı kuyruğa ekler; yeni uzunluğu döner (kullanıcı yoksa kuyruğa alınmaz → 0). */
+export function enqueuePoint(userId, tripId, point, storage = defaultStorage()) {
+  if (!storage || !hasScope(userId, tripId)) return 0;
+  const next = trimQueue([...readQueue(userId, tripId, storage), point]);
+  writeQueue(userId, tripId, next, storage);
+  return readQueue(userId, tripId, storage).length;
 }
 
 /** Gönderilen noktaları kuyruktan çıkarır (recordedAt+lat+lng eşleşmesiyle); kalan uzunluğu döner. */
-export function removeFromQueue(tripId, sent, storage = defaultStorage()) {
+export function removeFromQueue(userId, tripId, sent, storage = defaultStorage()) {
   const ids = new Set(sent.map(pointId));
-  const next = readQueue(tripId, storage).filter((p) => !ids.has(pointId(p)));
-  writeQueue(tripId, next, storage);
+  const next = readQueue(userId, tripId, storage).filter((p) => !ids.has(pointId(p)));
+  writeQueue(userId, tripId, next, storage);
   return next.length;
 }
 
-export function clearQueue(tripId, storage = defaultStorage()) {
-  writeQueue(tripId, [], storage);
+/**
+ * Kuyruktaki tüm noktaların recordedAt'ini restamp(iso) ile yeniden yazar (saat kayması düzeltmesi, F2).
+ * Yeni kuyruğu döner.
+ */
+export function restampQueue(userId, tripId, restamp, storage = defaultStorage()) {
+  const next = readQueue(userId, tripId, storage).map((p) => ({ ...p, recordedAt: restamp(p.recordedAt) }));
+  writeQueue(userId, tripId, next, storage);
+  return next;
+}
+
+export function clearQueue(userId, tripId, storage = defaultStorage()) {
+  writeQueue(userId, tripId, [], storage);
+}
+
+/** Kullanıcının tüm konum kuyruklarını siler (açık çıkış). */
+export function clearUserQueues(userId, storage = defaultStorage()) {
+  if (!storage || userId == null || userId === "") return;
+  const prefix = queueUserPrefix(userId);
+  for (const k of storageKeys(storage)) {
+    if (!k.startsWith(prefix)) continue;
+    try {
+      storage.removeItem(k);
+    } catch {
+      // yok say
+    }
+  }
+}
+
+/** Hatırlanan tüm paylaşım tercihlerini siler (açık çıkış; sonraki kullanıcıda otomatik başlamasın). */
+export function forgetAllShares(storage = defaultStorage()) {
+  if (!storage) return;
+  for (const k of storageKeys(storage)) {
+    if (!k.startsWith(SHARE_PREFIX)) continue;
+    try {
+      storage.removeItem(k);
+    } catch {
+      // yok say
+    }
+  }
 }
 
 export function isShareRemembered(tripId, storage = defaultStorage()) {

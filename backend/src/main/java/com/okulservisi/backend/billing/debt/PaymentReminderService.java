@@ -116,6 +116,9 @@ public class PaymentReminderService {
         Map<Long, StudentDebt> debts = studentDebtService.compute(ids, dueDay, today);
         Map<Long, List<ParentLink>> parents = debtQueryRepository.activeParentLinks(ids);
 
+        // Sprint 13 B4: "bugün gönderildi mi" kontrolü öğrenci/veli başına ayrı sorgu yerine tek toplu sorguyla.
+        Set<String> alreadySent = alreadySentToday(ids, today);
+
         List<Long> sent = new ArrayList<>();
         List<DebtorReminderResponse.Skipped> skipped = new ArrayList<>();
         Set<Long> reachedUsers = new HashSet<>();
@@ -138,7 +141,7 @@ public class PaymentReminderService {
             String eventKey = PaymentReminderLabels.manualKey(id, today);
             // Bugün bu öğrenci için henüz hatırlatma almamış veliler (recipientCount benzersiz alıcı sayar).
             List<User> fresh = recipients.stream()
-                    .filter(user -> !notificationRepository.existsByRecipientIdAndEventKey(user.getId(), eventKey))
+                    .filter(user -> !alreadySent.contains(sentKey(user.getId(), eventKey)))
                     .toList();
             int inserted = fresh.isEmpty() ? 0 : notificationService.notify(fresh, NotificationCategory.REMINDER,
                     PaymentReminderLabels.MANUAL_TITLE, PaymentReminderLabels.manualBody(info.fullName()),
@@ -151,6 +154,23 @@ public class PaymentReminderService {
             }
         }
         return new DebtorReminderResponse(sent, skipped, reachedUsers.size());
+    }
+
+    /** Bugünkü elle hatırlatma anahtarlarına sahip mevcut bildirimlerin {@link #sentKey} kümesi (tek sorgu). */
+    private Set<String> alreadySentToday(List<Long> studentIds, LocalDate today) {
+        if (studentIds.isEmpty()) {
+            return Set.of();
+        }
+        List<String> keys = studentIds.stream().map(id -> PaymentReminderLabels.manualKey(id, today)).toList();
+        Set<String> result = new HashSet<>();
+        for (NotificationRepository.RecipientEventKey row : notificationRepository.findRecipientEventKeys(keys)) {
+            result.add(sentKey(row.getRecipientId(), row.getEventKey()));
+        }
+        return result;
+    }
+
+    private static String sentKey(Long recipientId, String eventKey) {
+        return recipientId + "|" + eventKey;
     }
 
     /** Aktif bağı olan ve hesabı aktif veliler (tekilleştirme {@link OperationalNotificationService}'te de yapılır). */

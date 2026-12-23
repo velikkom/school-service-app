@@ -8,10 +8,23 @@
  *    bu öğenin arkasında bekler; sıra bozulmaz).
  *  - Kalıcı hata (diğer 4xx) → öğe "gönderilemedi" olur (onFailed) ve tur bir SONRAKİ öğeyle sürer
  *    (kalıcı hatalı öğe kuyruğu tıkamaz).
+ *  - Saat kayması (400 "recordedAt gelecekte olamaz.", Sprint 13 F2) → öğe güncel sunucu saatine göre BİR KEZ
+ *    yeniden damgalanır ve hemen tekrar denenir; ikinci kez aynı hata gelirse diğer 4xx gibi "gönderilemedi".
  *  - Aynı kullanıcı+sefer kuyruğu için aynı anda tek tur çalışır (bellekteki in-flight haritası).
  */
 
-import { classifyError, markFailed, markRetry, nextDue, readOutbox, removeItem, defaultStorage, OUTBOX_MAX } from "./attendanceOutbox";
+import { isFutureRecordedAtError, restampIso } from "@/lib/time/serverClock";
+import {
+  classifyError,
+  markFailed,
+  markRetry,
+  nextDue,
+  readOutbox,
+  removeItem,
+  restampItem,
+  defaultStorage,
+  OUTBOX_MAX,
+} from "./attendanceOutbox";
 
 const inflight = new Map(); // outbox anahtarı → Promise
 
@@ -29,6 +42,7 @@ const isOnlineDefault = () => typeof navigator === "undefined" || navigator.onLi
  * @param {Storage} [o.storage]
  * @param {() => number} [o.now]
  * @param {() => boolean} [o.isOnline]
+ * @param {(iso: string) => string} [o.restamp]  saat kayması düzeltmesi (varsayılan: serverClock.restampIso)
  * @returns {Promise<{ sent: object[], failed: object[], stoppedBy: object|null }>}
  */
 export async function flushOutbox(o) {
@@ -55,12 +69,14 @@ async function runFlush({
   storage = defaultStorage(),
   now = Date.now,
   isOnline = isOnlineDefault,
+  restamp = restampIso,
 }) {
   const result = { sent: [], failed: [], stoppedBy: null };
   if (userId == null || tripId == null || !storage) return result;
   if (!isOnline()) return result;
-  // Her öğe en çok bir kez denenir; döngü kuyruk kapasitesi kadar döner.
-  for (let i = 0; i < OUTBOX_MAX + 1; i += 1) {
+  const restampedNow = new Set();
+  // Her öğe en çok bir kez denenir (+ saat kayması için bir yeniden deneme); döngü buna göre sınırlıdır.
+  for (let i = 0; i < 2 * OUTBOX_MAX + 1; i += 1) {
     const item = nextDue(readOutbox(userId, tripId, storage), now(), force);
     if (!item) break;
     try {
@@ -69,6 +85,11 @@ async function runFlush({
       result.sent.push(item);
       onSent?.(item, response);
     } catch (err) {
+      if (!item.restamped && !restampedNow.has(item.clientEventId) && isFutureRecordedAtError(err)) {
+        restampedNow.add(item.clientEventId); // depo yazılamasa bile bu turda bir kez
+        restampItem(userId, tripId, item.clientEventId, restamp(item.recordedAt), storage);
+        continue;
+      }
       if (classifyError(err, isOnline()) === "retry") {
         markRetry(userId, tripId, item.clientEventId, now(), storage);
         result.stoppedBy = item;

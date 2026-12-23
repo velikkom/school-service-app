@@ -17,8 +17,8 @@ import styles from "@/features/trips/style/trips.module.scss";
  * DRIVER sürekli konum paylaşımı (Sprint 5): watchPosition → POST /api/tracking/trips/{id}/locations,
  * çevrimdışı kuyruk → .../locations/batch. Mantık useLocationTracker içinde.
  */
-function LocationShare({ trip }) {
-  const t = useLocationTracker(trip.id);
+function LocationShare({ trip, userId }) {
+  const t = useLocationTracker(trip.id, userId);
 
   return (
     <Card
@@ -74,7 +74,8 @@ function LocationShare({ trip }) {
  * Saha sefer ekranı → Konum sekmesi. mode: driver | hostess. DRIVER paylaşır, HOSTESS yalnız görür. ETA ve iz geçmişi yoktur.
  * D/H için sefer yolda değilse latest 404 döner (API ref §8.2) → panel boş durum gösterir.
  */
-export default function LocationTab({ trip, mode }) {
+/** userId: oturumdaki kullanıcı — çevrimdışı konum kuyruğu buna bağlanır (Sprint 13). */
+export default function LocationTab({ trip, mode, userId = null }) {
   const inProgress = trip.status === "IN_PROGRESS";
   const canShare = mode === "driver";
   const latest = useLatestLocation(trip.id, { enabled: inProgress, live: inProgress });
@@ -85,9 +86,9 @@ export default function LocationTab({ trip, mode }) {
   useEffect(() => {
     if (canShare && ended) {
       forgetShare(trip.id);
-      clearQueue(trip.id);
+      clearQueue(userId, trip.id);
     }
-  }, [canShare, ended, trip.id]);
+  }, [canShare, ended, trip.id, userId]);
 
   return (
     <div className="stack-lg">
@@ -95,7 +96,7 @@ export default function LocationTab({ trip, mode }) {
       <LocationPanel location={latest.data ?? null} tripStatus={trip.status} state={state} onRetry={latest.refetch} compact />
       {canShare ? (
         inProgress ? (
-          <LocationShare trip={trip} />
+          <LocationShare trip={trip} userId={userId} />
         ) : (
           <Notice tone="muted" title={trip.status === "PLANNED" ? "Sefer başlamadı" : "Sefer aktif değil"}>
             Konum yalnızca yoldaki seferde paylaşılır.

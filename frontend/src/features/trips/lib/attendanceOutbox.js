@@ -8,10 +8,11 @@
  *
  * Depolama anahtarı: `ssp.attq.<userId>.<tripId>` → JSON dizi (en çok OUTBOX_MAX öğe, dizi sırası = gönderim
  * sırası). Anahtar kullanıcıya bağlıdır:
- *  - Çıkışta kuyruk SİLİNMEZ (kayıt kaybolmasın); aynı kullanıcı tekrar girince gönderilir.
+ *  - Açık çıkışta (Çıkış yap) kullanıcının kuyrukları SİLİNİR (Sprint 13 F1; lib/userQueues.js). Oturum
+ *    kendiliğinden düşerse (401) silinmez; aynı kullanıcı tekrar girince gönderilir.
  *  - Aynı cihazda başka kullanıcı girerse onun anahtarı farklıdır: önceki kullanıcının kuyruğu okunmaz,
  *    gösterilmez, gönderilmez; yalnızca cihazda durur.
- * Konum kuyruğu (Sprint 5, `ssp.locq.<tripId>`) ayrı modüldedir (locationThrottle.js) ve değişmedi.
+ * Konum kuyruğu (`ssp.locq.<userId>.<tripId>`, Sprint 13'ten beri kullanıcıya bağlı) locationThrottle.js'tedir.
  *
  * Öğe biçimi:
  * {
@@ -21,9 +22,12 @@
  *   state: "pending"|"failed",
  *   attempts: number,              // geçici hatayla biten deneme sayısı
  *   nextAttemptAt: number|null,    // ms; geri çekilme (backoff) — bu zamandan önce zorlanmadıkça denenmez
- *   error?: { status: number|null, message: string } // state "failed" iken sunucu gerekçesi
+ *   error?: { status: number|null, message: string }, // state "failed" iken sunucu gerekçesi
+ *   restamped?: true               // saat kayması nedeniyle recordedAt bir kez yeniden damgalandı (Sprint 13 F2)
  * }
  */
+
+import { serverNow } from "@/lib/time/serverClock";
 
 export const OUTBOX_MAX = 200;
 export const OUTBOX_PREFIX = "ssp.attq.";
@@ -90,8 +94,8 @@ export function newClientEventId(cryptoObj = typeof globalThis !== "undefined" ?
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** Kuyruk öğesi oluşturur. now: ms. */
-export function createItem({ type, tripId, studentId, studentName, reason }, { now = Date.now(), cryptoObj } = {}) {
+/** Kuyruk öğesi oluşturur. now: ms (varsayılan: sunucu saatine göre şimdi — telefon saati kayık olabilir). */
+export function createItem({ type, tripId, studentId, studentName, reason }, { now = serverNow(), cryptoObj } = {}) {
   const item = {
     clientEventId: newClientEventId(cryptoObj),
     type,
@@ -245,6 +249,42 @@ export function markRetry(userId, tripId, clientEventId, now = Date.now(), stora
       }),
     storage
   );
+}
+
+/**
+ * Saat kayması (400 "recordedAt gelecekte olamaz."): öğenin recordedAt'i yenisiyle değiştirilir, `restamped`
+ * işaretlenir ve öğe hemen tekrar denenebilir (backoff sıfırlanır). Yalnız bir kez yapılır (çağıran kontrol eder).
+ */
+export function restampItem(userId, tripId, clientEventId, recordedAt, storage = defaultStorage()) {
+  return updateOutbox(
+    userId,
+    tripId,
+    (items) => items.map((x) => (x.clientEventId === clientEventId ? { ...x, recordedAt, restamped: true, nextAttemptAt: null } : x)),
+    storage
+  );
+}
+
+/** Kullanıcının tüm yoklama kuyruklarını siler (açık çıkış). Başka kullanıcıların anahtarlarına dokunmaz. */
+export function clearUserOutboxes(userId, storage = defaultStorage()) {
+  if (!storage || userId == null) return;
+  const prefix = userPrefix(userId);
+  const keys = [];
+  try {
+    for (let i = 0; i < storage.length; i += 1) {
+      const k = storage.key(i);
+      if (k && k.startsWith(prefix)) keys.push(k);
+    }
+  } catch {
+    // o ana kadar bulunanlar silinir
+  }
+  for (const k of keys) {
+    try {
+      storage.removeItem(k);
+    } catch {
+      // yok say
+    }
+  }
+  emitChange();
 }
 
 /** Kullanıcı "gönderilemedi" öğesini kaldırır (yalnız failed öğeler kaldırılabilir). */

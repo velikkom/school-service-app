@@ -30,19 +30,15 @@ public interface ContractRepository extends JpaRepository<Contract, Long>, JpaSp
     /**
      * Aynı öğrenci için tarih aralığı çakışan ACTIVE sözleşme kontrolü (overlap).
      *
-     * <p><b>DİKKAT — çağıran taraf {@code endDate == null} (süresiz sözleşme) durumunu ELLE ele
-     * almalıdır:</b> bu sorgu {@code c.startDate <= :endDate} karşılaştırmasını {@code :endDate}
-     * NULL olduğunda {@code StudentRouteAssignmentRepository.findOverlapping}'in aksine
-     * {@code coalesce} İLE korumaz — JPQL'de {@code x <= NULL} her zaman UNKNOWN'dur, yani NULL
-     * doğrudan geçirilirse hiçbir çakışma bulunamaz (sessiz yanlış negatif). Bu metot BİLEREK
-     * değiştirilmedi (var olan repository, dokunulmaması istenen bir dosya); bunun yerine
-     * {@code ContractService}, süresiz (`endDate == null`) sözleşmeler için {@code :endDate}
-     * parametresine pratik bir "sonsuz" değer ({@link LocalDate#MAX}) geçirir — bu, "üst sınır yok"
-     * anlamına doğru şekilde karşılık gelir ({@code c.startDate <= LocalDate.MAX} her zaman true).
+     * <p>{@code :endDate} NULL olabilir (süresiz sözleşme = üst sınır yok); sorgu bunu kendisi ele alır:
+     * her iki taraf da {@code coalesce(..., 9999-12-31)} ile korunur
+     * ({@code StudentRouteAssignmentRepository.findOverlapping} ile aynı null-safe desen). Böylece
+     * çağıranın "sonsuz" sentinel geçirmesi gerekmez (Sprint 13 B1).
      */
     @Query("select c from Contract c where c.student.id = :studentId and c.status = 'ACTIVE' "
             + "and c.id <> :excludingId "
-            + "and c.startDate <= :endDate and (c.endDate is null or c.endDate >= :startDate)")
+            + "and c.startDate <= coalesce(:endDate, {d '9999-12-31'}) "
+            + "and :startDate <= coalesce(c.endDate, {d '9999-12-31'})")
     List<Contract> findOverlappingActive(
             @Param("studentId") Long studentId,
             @Param("startDate") LocalDate startDate,

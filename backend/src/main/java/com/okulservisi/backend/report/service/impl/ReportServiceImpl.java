@@ -151,12 +151,10 @@ public class ReportServiceImpl implements ReportService {
     private PunctualityResult buildPunctuality(LocalDate from, LocalDate to, Long routeId, Long driverId) {
         List<ReportQueryRepository.TripRow> rows = reportQueryRepository.trips(from, to, routeId, driverId);
 
-        Stats total = new Stats();
         Map<Long, Stats> byRoute = new LinkedHashMap<>();
         Map<Long, String> routeNames = new LinkedHashMap<>();
         Map<Long, Stats> byDriver = new LinkedHashMap<>();
         Map<Long, String> driverNames = new LinkedHashMap<>();
-        long notStarted = 0;
         List<PunctualityReportResponse.TripRow> tripRows = new ArrayList<>();
 
         for (ReportQueryRepository.TripRow row : rows) {
@@ -171,14 +169,10 @@ public class ReportServiceImpl implements ReportService {
             boolean realized = started != null
                     && (status == TripStatus.IN_PROGRESS || status == TripStatus.COMPLETED);
 
-            total.add(status, realized, delay);
             byRoute.computeIfAbsent(row.routeId(), id -> new Stats()).add(status, realized, delay);
             routeNames.putIfAbsent(row.routeId(), row.routeName());
             byDriver.computeIfAbsent(row.driverId(), id -> new Stats()).add(status, realized, delay);
             driverNames.putIfAbsent(row.driverId(), row.driverName());
-            if (status == TripStatus.PLANNED) {
-                notStarted++;
-            }
             if (tripRows.size() < MAX_TRIP_ROWS) {
                 tripRows.add(new PunctualityReportResponse.TripRow(row.tripId(), row.businessDate(), row.routeName(),
                         RouteDirection.valueOf(row.direction()), row.driverName(),
@@ -187,8 +181,14 @@ public class ReportServiceImpl implements ReportService {
             }
         }
 
+        // Sprint 13 B3: özet, tablodaki güzergâh satırlarının toplamıdır (ayrı sayaç tutulmaz) ve "başlamadı",
+        // kalan olarak türetilir; böylece tutarsız veride de (ör. started_at'i olmayan IN_PROGRESS/COMPLETED sefer)
+        // totalTrips = startedCount + cancelledCount + notStartedCount ve özet = Σ byRoute (= Σ byDriver) tutar.
+        Stats total = new Stats();
+        byRoute.values().forEach(total::merge);
         PunctualityReportResponse.Summary summary = new PunctualityReportResponse.Summary(total.trips, total.started,
-                total.cancelled, notStarted, total.onTime, total.late, total.avgDelay());
+                total.cancelled, total.trips - total.started - total.cancelled, total.onTime, total.late,
+                total.avgDelay());
         List<PunctualityReportResponse.RouteStat> routeStats = byRoute.entrySet().stream()
                 .map(e -> new PunctualityReportResponse.RouteStat(e.getKey(), routeNames.get(e.getKey()),
                         e.getValue().trips, e.getValue().started, e.getValue().cancelled, e.getValue().onTime,
@@ -379,6 +379,17 @@ public class ReportServiceImpl implements ReportService {
             }
             delaySum += delay;
             delayCount++;
+        }
+
+        void merge(Stats other) {
+            trips += other.trips;
+            started += other.started;
+            cancelled += other.cancelled;
+            completed += other.completed;
+            onTime += other.onTime;
+            late += other.late;
+            delaySum += other.delaySum;
+            delayCount += other.delayCount;
         }
 
         Double avgDelay() {

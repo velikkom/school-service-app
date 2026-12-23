@@ -7,6 +7,8 @@ import { authService } from "@/features/auth/service/authService";
 import { authKeys } from "@/features/auth/hooks/keys";
 import { unsubscribeThisDevice } from "@/features/push/lib/pushDevice";
 import { pushService } from "@/features/push/service/pushService";
+import { clearUserFieldQueues, countUserPendingFieldItems, pendingLogoutWarning } from "@/features/trips/lib/userQueues";
+import { confirmAction } from "@/components/feedback/feedback";
 import { UNAUTHORIZED_EVENT } from "@/lib/http/client";
 
 const AuthContext = createContext(null);
@@ -73,8 +75,18 @@ export default function AuthProvider({ children }) {
 
   // Çıkış yapan kullanıcı varsayılan olarak herkese açık landing sayfasına (/) döner. Yeniden giriş gerektiren
   // akışlar (ör. şifre değişikliği) { to: "/login" } verir. onClick olayı argüman olarak gelirse yok sayılır.
+  //
+  // Sprint 13 F1: açık çıkışta kullanıcının cihazdaki bekleyen yoklama/konum kuyrukları silinir; bekleyen kayıt
+  // varsa önce onay istenir (Vazgeç → çıkış yapılmaz, false döner). { keepFieldQueues: true } (oturumun zaten
+  // kapandığı zorunlu çıkış, ör. şifre değişikliği) onay sormaz ve kuyrukları korur (aynı kullanıcı girince gider).
   const logout = useCallback(async (options) => {
     const to = typeof options?.to === "string" ? options.to : "/";
+    const keepFieldQueues = options?.keepFieldQueues === true;
+    const uid = lastUserId.current;
+    if (!keepFieldQueues) {
+      const warning = pendingLogoutWarning(countUserPendingFieldItems(uid));
+      if (warning && !(await confirmAction(warning))) return false;
+    }
     loggingOut.current = true;
     // Hedef sayfa yüklenene kadar gelen 401'ler yok sayılır; sonra bayrak kalkar (aynı sekmede yeniden giriş).
     setTimeout(() => {
@@ -82,6 +94,9 @@ export default function AuthProvider({ children }) {
     }, 10_000);
     // Paylaşılan cihazda bir sonraki hesap öncekinin anlık bildirimlerini almasın (Sprint 9; hata fırlatmaz).
     await unsubscribeThisDevice({ deleteOnServer: pushService.unsubscribe });
+    // Paylaşılan telefonda bir sonraki hesap öncekinin bekleyen yoklama/konum kayıtlarını göndermesin
+    // (Sprint 13 F1). Yalnız açık çıkışta; oturum kendiliğinden düşerse kuyruk korunur.
+    if (!keepFieldQueues) clearUserFieldQueues(uid);
     try {
       await authService.logout();
     } catch {
@@ -90,6 +105,7 @@ export default function AuthProvider({ children }) {
     resetSession();
     router.replace(to);
     router.refresh();
+    return true;
   }, [resetSession, router]);
 
   const value = useMemo(

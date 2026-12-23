@@ -36,6 +36,10 @@ import org.springframework.transaction.annotation.Transactional;
  * ({@code ClockConfig}); testler ya {@code Clock} bean'ini değiştirir ya da açık zaman/tarih alan
  * aşırı yüklemeleri doğrudan çağırır. Tüm olaylar deterministik {@code event_key} ile tekrar etmez,
  * dolayısıyla metotlar istenildiği kadar yeniden çalıştırılabilir.
+ *
+ * <p>Sprint 13 B6: {@code @Scheduled} metotlar {@code void}'dir; sonuç (yeni bildirim sayısı) döndüren iş mantığı
+ * zaman/tarih parametreli aşırı yüklemelerdedir ({@link #sendStaffDailyReminders(LocalDate)},
+ * {@link #checkLateStarts(Instant)}, {@link #checkGpsLost(Instant)}).
  */
 @Slf4j
 @Component
@@ -68,11 +72,11 @@ public class TripNotificationScheduler {
     /** Her gün 19:00: ertesi gün (takvim günü) PLANNED seferi olan her şoför/hostese tek özet bildirim. */
     @Scheduled(cron = "0 0 19 * * *", zone = "Europe/Istanbul")
     @Transactional
-    public int sendStaffDailyReminders() {
+    public void sendStaffDailyReminders() {
         if (!cronEnabled) {
-            return 0;
+            return;
         }
-        return sendStaffDailyReminders(LocalDate.now(clock.withZone(ZONE)).plusDays(1));
+        sendStaffDailyReminders(LocalDate.now(clock.withZone(ZONE)).plusDays(1));
     }
 
     /**
@@ -113,11 +117,11 @@ public class TripNotificationScheduler {
     /** 5 dakikada bir: bugün planlanan kalkışından 15 dk sonra hâlâ PLANNED olan seferler → ADMIN'ler + personel. */
     @Scheduled(cron = "0 */5 * * * *", zone = "Europe/Istanbul")
     @Transactional
-    public int checkLateStarts() {
+    public void checkLateStarts() {
         if (!cronEnabled) {
-            return 0;
+            return;
         }
-        return checkLateStarts(clock.instant());
+        checkLateStarts(clock.instant());
     }
 
     @Transactional
@@ -147,11 +151,11 @@ public class TripNotificationScheduler {
     /** 5 dakikada bir: IN_PROGRESS seferde 5 dk'dır konum yok → ADMIN'ler (sefer başına bir kez). */
     @Scheduled(cron = "30 */5 * * * *", zone = "Europe/Istanbul")
     @Transactional
-    public int checkGpsLost() {
+    public void checkGpsLost() {
         if (!cronEnabled) {
-            return 0;
+            return;
         }
-        return checkGpsLost(clock.instant());
+        checkGpsLost(clock.instant());
     }
 
     @Transactional

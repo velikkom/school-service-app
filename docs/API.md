@@ -757,7 +757,7 @@ schoolName, routeNames: [..], trips, boarded, absent, noRecord, absenceRate }] }
 avgDelayMinutes }, byRoute: [{ routeId, routeName, trips, started, cancelled, onTime, late, avgDelayMinutes }],
 byDriver: [{ driverId, driverName, trips, started, cancelled, onTime, late, avgDelayMinutes }], trips: [{ tripId,
 businessDate, routeName, direction, driverName, plannedStartTime, startedTime, delayMinutes, status }] }`
-- `totalTrips` tüm seferler (iptal dahil); `notStartedCount` = `PLANNED` kalanlar. `avgDelayMinutes` yalnız gecikmesi
+- `totalTrips` tüm seferler (iptal dahil); `notStartedCount` = `totalTrips − startedCount − cancelledCount` (PLANNED kalanlar; ayrıca başlama zamanı kaydı eksik tutarsız seferler — Sprint 13: özet, tablo satırlarının toplamıdır). `avgDelayMinutes` yalnız gecikmesi
   hesaplanabilen gerçekleşen seferler üzerinden (1 ondalık; yoksa `null`).
 - `trips` tarih + planlanan saate göre sıralı, en çok 2000 satır (fazlası kesilir, `truncated: true` eklenir).
 - CSV: `trips` satırları.
@@ -843,7 +843,8 @@ fullName, schoolName, parents: [{ parentId, fullName, phone }], balance, overdue
 
 ### `POST /api/billing/debtors/reminders` `{ studentIds: [..] }` — ADMIN, "tek tıkla hatırlat"
 1–200 öğrenci (boş/fazla `400`). Her öğrenci için bakiyesi > 0 ise velilerine elle hatırlatma gider:
-"Servis ücreti hatırlatması": "<Ad> için ödenmemiş servis ücretiniz bulunuyor. Ayrıntılar Ödemeler sayfasında."
+"Ödeme hatırlatması": "<Ad> için ödenmemiş servis ücretiniz bulunuyor. Ayrıntılar Ödemeler sayfasında."
+(Başlık, otomatik "yaklaşan" hatırlatmanın "Servis ücreti hatırlatması" başlığından ayrıdır — Sprint 13.)
 Anahtar `pay-manual:<studentId>:<YYYY-MM-DD>` → aynı öğrenciye günde bir kez.
 → `200 { sent: [studentId..], skipped: [{ studentId, reason }], recipientCount }`; `reason` ∈ `NO_DEBT`,
 `NO_PARENT`, `ALREADY_SENT_TODAY`, `NOT_FOUND`. Hepsi atlansa da `200`.
