@@ -54,7 +54,7 @@ public class ServiceHolidayService {
         return holidayRepository.findByDateBetweenOrderByDateAsc(LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public CreateResult create(ServiceHolidayCreateRequest request) {
         LocalDate from = request.from();
         LocalDate to = request.to() == null ? from : request.to();
@@ -84,7 +84,12 @@ public class ServiceHolidayService {
             return new CreateResult(created, skipped);
         }
 
-        List<LocalDate> dates = created.stream().map(ServiceHoliday::getDate).toList();
+        // Geçmiş günlere tatil yazılabilir (kayıt amaçlı) ama geçmiş seferlere dokunulmaz, bildirim gitmez.
+        LocalDate today = generator.today();
+        List<LocalDate> dates = created.stream().map(ServiceHoliday::getDate).filter(d -> !d.isBefore(today)).toList();
+        if (dates.isEmpty()) {
+            return new CreateResult(created, skipped);
+        }
         List<Trip> trips = remover.lockPlanned(tripRepository.findPlannedPlanTripIdsOn(dates),
                 t -> t.getServicePlanId() != null);
         if (!trips.isEmpty()) {

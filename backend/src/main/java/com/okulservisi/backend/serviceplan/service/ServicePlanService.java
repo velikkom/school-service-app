@@ -308,6 +308,10 @@ public class ServicePlanService {
         if (!plan.getRoute().isActive()) {
             throw new BadRequestException("Güzergâh pasif.");
         }
+        String inactive = ServicePlanGenerator.inactiveReason(plan);
+        if (inactive != null) {
+            throw new BadRequestException(inactive);
+        }
         for (ServiceHoliday holiday : holidayRepository.findByDateBetweenOrderByDateAsc(date, date)) {
             throw new ConflictException("Bu gün tatil: " + holiday.getName() + ".");
         }

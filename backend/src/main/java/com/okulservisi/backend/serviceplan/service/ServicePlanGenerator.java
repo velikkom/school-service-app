@@ -161,7 +161,7 @@ public class ServicePlanGenerator {
         return trip;
     }
 
-    private static String inactiveReason(ServicePlan plan) {
+    static String inactiveReason(ServicePlan plan) {
         if (!plan.getVehicle().isActive()) {
             return "Planın aracı pasif.";
         }
