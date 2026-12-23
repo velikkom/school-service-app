@@ -67,7 +67,7 @@ test("ödeme hatırlatmaları: son ödeme günü, borçlu veliler, elle hatırla
     await expect(row.getByText(/\d+ gün/).first()).toBeVisible();
     await expect(row.getByText(`S12 Veli ${tag}`)).toBeVisible();
     await expect(row.getByText("Gönderilmedi")).toBeVisible();
-    await expect(page.getByText("Her ayın 5. günü")).toBeVisible();
+    await expect(page.getByText("Her ayın 5'i")).toBeVisible();
 
     // ── Elle hatırlatma (satır) → ikinci kez aynı gün atlanır ──
     await row.getByRole("button", { name: /hatırlatma gönder/ }).click();

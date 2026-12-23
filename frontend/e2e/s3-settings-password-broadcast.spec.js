@@ -34,7 +34,7 @@ test("kurum ayarları kaydedilir ve yenilemeden sonra okunur", async ({ page }) 
   await page.getByLabel("Telefon").fill("02120000000");
   await page.getByLabel("Varsayılan aylık ücret (TL)").fill("1750");
   await page.getByLabel("Belge notu").fill(`E2E belge notu ${tag}`);
-  await page.getByRole("button", { name: "Kaydet" }).click();
+  await page.locator("section").filter({ hasText: "Kurum bilgileri" }).getByRole("button", { name: "Kaydet" }).click();
   await expectToast(page, "Ayarlar kaydedildi");
   await page.reload();
   await expect(page.getByLabel("Kurum adı")).toHaveValue(`S3 E2E Servis ${tag}`);
