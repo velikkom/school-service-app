@@ -196,3 +196,12 @@ Tüm tablolarda ortak audit alanları: `created_at timestamptz not null default 
 > Not: Yukarıdaki model Faz B çıktısıdır; Backend Agent gerçek Flyway migration dosyalarını (`V1__...sql`,
 > `V2__...sql`, ...) bu modele göre yazar. Uygulanmış migration dosyaları değiştirilmez, değişiklik yeni
 > migration olarak eklenir. Gerçek constraint/index isimleri migration dosyalarında nihai haldedir.
+
+## Servis planı (V29, 2026-12-23, Sprint 14 — bkz. docs/API.md §33)
+- **service_plan**(id, route_id FK NOT NULL, vehicle_id FK NOT NULL, driver_id FK NOT NULL, hostess_id FK NULL,
+  planned_start_time TIME NULL, weekdays SMALLINT NOT NULL CHECK (1..127) — bit 0 = Pazartesi … bit 6 = Pazar,
+  valid_from DATE NOT NULL, valid_to DATE NULL CHECK (valid_to IS NULL OR valid_to >= valid_from), version,
+  created_at, updated_at); index `(route_id, valid_from)`. Kesişme kontrolleri servis katmanında (SERIALIZABLE).
+- **service_holiday**(id, holiday_date DATE NOT NULL UNIQUE, name VARCHAR(100) NOT NULL, created_at).
+- **trip** + `service_plan_id BIGINT NULL FK → service_plan ON DELETE SET NULL`, `manually_modified BOOLEAN NOT NULL
+  DEFAULT FALSE`; index `(service_plan_id, business_date)`.

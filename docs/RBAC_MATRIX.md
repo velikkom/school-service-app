@@ -75,6 +75,7 @@ Durum kodları: ✅ izinli (tam) · 🟡 izinli (sadece kendi/atanmış kapsam) 
 | /api/schools/** (bkz. API.md §20) | ✅ | ❌ | ❌ | 🟡 (sadece GET, sadece aktif okullar — öz-kayıt sihirbazı seçim listesi) | ❌ |
 | /api/billing/** (aylık ücret/tahakkuk) | ✅ | ❌ | ❌ | 🟡 (kendi çocuğu, salt okunur) | ❌ |
 | /api/billing/debtors, POST /api/billing/debtors/reminders (borçlu listesi, hatırlatma — §32) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| /api/service-plans/** (plan CRUD, üretim, takvim), /api/service-holidays/**, POST /api/trips/bulk-update, POST /api/trips/bulk-cancel (§33) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | /api/payments/** | ✅ | ❌ | ❌ | 🟡 (kendi çocuğu, salt okunur + kendi ödeme geçmişi) | ❌ |
 | /api/students/{id}/statement (ekstre) | ✅ | ❌ | ❌ | 🟡 (kendi çocuğu) | ❌ |
 | GET /api/payments/{id}/receipt, GET /api/students/{id}/statement/document (makbuz/ekstre indirme) | ✅ | ❌ | ❌ | 🟡 (kendi çocuğu) | ❌ |

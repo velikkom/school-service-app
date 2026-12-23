@@ -9,13 +9,13 @@ bırakıldı; "sen planla ve yap". Bu dört sprint canlı sunucu gerektirmez; he
 | 11 | Yönetici raporları (devam, dakiklik, doluluk, aylık özet, Excel) | Bitti, main'de (2026-12-23) |
 | 12 | Ödeme hatırlatmaları (vade günü, yaklaşan/geciken aidat bildirimi, borçlu listesi) | Bitti, main'de (2026-12-23) |
 | 13 | Teknik borçlar ve bakım (bilinen kırılgan noktalar, bağımlılık güncellemeleri) | Bitti, main'de (2026-12-23) |
+| 14 | Servis planı (kalıcı sefer planı, aylık takvim, günlük değişiklik bildirimi) — kullanıcı isteği 2026-12-23 | Devam ediyor |
 
 Canlıya geçiş (Docker üretim imajları, Caddy + HTTPS, yedek/geri yükleme, kurulum rehberi) bu plandan
 sonra, kullanıcı sunucu/alan adı kararını verdiğinde yapılır.
 
 Her sprintte düzen aynı: sözleşme önce docs'a (API/DB/RBAC), sonra backend ve frontend agent'ları paralel,
 test agent'ı, koordinatörün kendi tam test + izole E2E + Chrome denemesi, dal push'u, main için kullanıcı onayı.
-| 14 | Servis planı (kalıcı sefer planı, aylık takvim, günlük değişiklik bildirimi) — kullanıcı isteği 2026-12-23 | Devam ediyor |
 
 ## Sprint 10 — Saha dayanıklılığı
 

@@ -869,6 +869,93 @@ Frontend:
   ayarlıysa "Son ödeme günü: ayın X'i" bilgisi. Bunun için `GET /api/students/{id}/statement` yanıtına
   `paymentDueDay` (null olabilir) ve `overdueAmount`, `daysOverdue` alanları eklenir (yalnız ek alan).
 
+## 33. Servis planı, tatil takvimi ve günlük değişiklikler (2026-12-23, Sprint 14, V29)
+
+Amaç: yönetici seferleri her gün tek tek açmaz. Güzergâh başına kalıcı bir **servis planı** girer; sistem seferleri
+plandan üretir. Günlük değişiklik (ör. şoför izinli) yalnız o günün seferinde yapılır ve etkilenen herkese bildirilir.
+Öğrenci atamaları (§8) zaten tarih aralıklıdır, değişmez. Tüm uçlar yalnız ADMIN.
+
+### Plan
+- `GET /api/service-plans?routeId=&activeOn=` (`activeOn` tarih; verilirse o gün geçerli planlar) → `[ServicePlanResponse]`
+  sıra: güzergâh adı (tr-TR), `validFrom`.
+- `GET /api/service-plans/{id}`, `POST /api/service-plans`, `PATCH /api/service-plans/{id}`, `DELETE /api/service-plans/{id}`.
+- İstek `{ routeId, vehicleId, driverId, hostessId?, plannedStartTime?, weekdays, validFrom, validTo? }`.
+  `weekdays`: `["MONDAY",…,"SUNDAY"]` en az bir gün (varsayılan istemcide Pzt–Cum). `plannedStartTime` "HH:mm".
+  PATCH: `null` alan = değişmez; `removeHostess: true`, `clearValidTo: true`. `routeId` değiştirilemez (`400`).
+- `ServicePlanResponse` `{ id, routeId, routeName, direction, targetTime, vehicleId, vehiclePlate, driverId,
+  driverFullName, hostessId, hostessFullName, plannedStartTime, weekdays, validFrom, validTo, version }`.
+- Kurallar: güzergâh, araç, şoför, hostes aktif olmalı (`400`). `validTo < validFrom` `400`. `validFrom` geçmiş
+  olabilir ama üretim yalnız bugünden ileriye yapılır. Aynı güzergâhta tarih aralığı VE hafta günleri kesişen iki
+  plan olamaz (`409`). Aynı araç/şoför/hostes, kesişen tarih + gün + saat aralığında (§9 Sprint 10 aralık kuralı)
+  iki plana konamaz (`409`, mesajda çakışan güzergâh adı).
+- `DELETE`: plan bitirilir. `validFrom > bugün` ise plan silinir; değilse `validTo = dün` olur. Her iki durumda
+  bugünden itibaren plandan üretilmiş, `manuallyModified=false`, `PLANNED` seferler kaldırılır (bkz. "Sefer kaldırma").
+
+### Üretim
+- Ufuk: bugün (Europe/Istanbul) + 13 gün (`app.service-plan.horizon-days=14`). Her gün 01:00'de zamanlayıcı ufku
+  doldurur; plan oluşturma/güncelleme ve tatil silme sonrası da aynı işlemde hemen çalışır.
+- Bir tarih için sefer üretilir ⇔ plan o tarihte geçerli, gün `weekdays`'te, tarih tatil değil, güzergâh aktif ve
+  o güzergâh+tarih+yönde bu plana bağlı bir sefer (iptal edilmiş dahil) henüz yok. Üretilen sefer `PLANNED`,
+  `servicePlanId` dolu, `manuallyModified=false`, alanlar plandan.
+- Personel çakışması (§9) varsa o gün atlanır; sonuç listesinde `reason` ile döner ve bir kez (anahtar
+  `service-plan:{planId}:skip:{date}`) aktif ADMIN'lere OPERATIONS bildirimi gider.
+- Üretilen seferler için §28 "Sefer oluşturuldu" bildirimi GÖNDERİLMEZ (14 günlük spam); personel planı
+  "Plan oluşturuldu/değişti" bildirimiyle ve 19:00 hatırlatmasıyla öğrenir.
+- `POST /api/service-plans/generate` → `{ created, skipped: [{ planId, routeName, date, reason }] }` ("Şimdi oluştur").
+- `POST /api/service-plans/{id}/trips` `{ date }` → ufuk dışındaki (veya kaldırılmış) bir gün için seferi plandan
+  hemen oluşturur (`201 TripResponse`); kural ihlali `409`/`400`. Takvimde ufuk dışı güne tıklanınca kullanılır.
+
+### Plan güncelleme etkisi
+- Araç/şoför/hostes/saat değişirse: bugünden itibaren bu plana bağlı, `PLANNED`, `manuallyModified=false` seferler
+  aynı işlemde güncellenir (çakışan gün atlanır, sonuçta döner). Elle değiştirilmiş günler korunur.
+- Gün/tarih aralığı değişirse: artık plana uymayan (aynı koşullu) seferler kaldırılır, yeni günler üretilir.
+- PATCH yanıtı `{ plan: ServicePlanResponse, updatedTrips, removedTrips, createdTrips, skipped: [...] }`.
+
+### Sefer kaldırma (plan/tatil kaynaklı)
+- Bağlı kaydı olmayan (`trip_absence_notice`, `trip_incident`, yoklama, konum yok) `PLANNED` sefer silinir; bağlı
+  kaydı olan sefer silinmez, iptal edilir (`cancellationReason`: "Servis planı değişti" / "Tatil: {ad}").
+  §21'in sefer başına iptal bildirimi bu yolla GÖNDERİLMEZ; yerine aşağıdaki özet bildirim gider.
+
+### Tatil takvimi
+- `GET /api/service-holidays?year=` → `[{ id, date, name }]` tarih sırasıyla.
+- `POST /api/service-holidays` `{ from, to?, name }` (aralıktaki her gün için bir kayıt; var olan gün atlanır; en çok
+  60 gün; `name` 1–100) → `{ created: [...], skippedDates: [...] }`.
+- `DELETE /api/service-holidays/{id}` → `204`; o gün ufuk içindeyse plan üretimi hemen çalışır.
+- Tatil eklenince o günlerin plandan üretilmiş `PLANNED` seferleri (elle değiştirilmiş olanlar dahil) kaldırılır.
+
+### Günlük değişiklik
+- Tek gün: mevcut `PATCH /api/trips/{id}` (§21). Plana bağlı seferde başarılı PATCH `manuallyModified=true` yapar.
+- Toplu: `POST /api/trips/bulk-update` `{ tripIds[1..200], vehicleId?, driverId?, hostessId?, removeHostess?,
+  plannedStartTime? }` (en az bir alan) — her sefere §21 PATCH kuralları ayrı ayrı uygulanır, kısmi başarı:
+  `{ doneTripIds, skipped: [{ tripId, reason }] }`.
+- Toplu iptal: `POST /api/trips/bulk-cancel` `{ tripIds[1..200], reason? }` — her sefere §9 iptal kuralı; aynı yanıt biçimi.
+- `TripResponse` + `servicePlanId`, `manuallyModified`.
+
+### Aylık takvim
+- `GET /api/service-plans/calendar?month=YYYY-MM` →
+  `{ month, days: [{ date, weekday, holiday: { id, name } | null }], routes: [{ routeId, routeName, direction,
+  targetTime, cells: [{ date, kind, tripId, status, plannedStartTime, vehiclePlate, driverFullName,
+  hostessFullName, servicePlanId, manuallyModified }] }] }`.
+- `kind`: `TRIP` (gerçek sefer; plana bağlı olsun olmasın), `PROJECTED` (ufuk dışı ama plan o gün sefer
+  öngörüyor; `tripId` null, alanlar plandan), `NONE` (boş gün). Bir güne birden çok sefer düşerse (ikili öğretim)
+  hücre dizisinde aynı `date` birden fazla kez yer alabilir. Satırlar: aktif güzergâhlar + o ay seferi olan
+  pasif güzergâhlar; sıra yön, `targetTime`, ad.
+
+### Bildirimler (IN_APP + push, kategori OPERATIONS, adres ve tutar YOK; işlemle aynı transaction)
+| Olay | Alıcı | Anahtar |
+|---|---|---|
+| Plan oluşturuldu | Planın şoför/hostesi | `service-plan:{id}:v{version}:staff:{userId}` |
+| Plan değişti (araç/şoför/hostes/saat/günler) | Çıkarılan + eklenen + kalan personel; güzergâhın o günkü yolcuları (öğrenci + aktif veliler) yalnız saat/araç/şoför/hostes değiştiyse | `service-plan:{id}:v{version}:{userId}` |
+| Tatil eklendi (sefer kaldırıldıysa) | Kaldırılan seferlerin yolcuları + velileri + personeli; kişi başı tek özet | `service-holiday:{id}:{userId}` |
+| Tek gün değişikliği (§21 PATCH) | §21'deki alıcılar + **ek olarak** araç/şoför/hostes değişikliğinde yolcular ve velileri | mevcut anahtarlar + `trip:{id}:v{version}:passengers` |
+| Toplu değişiklik / toplu iptal | Etkilenen yolcu + veli + personel; istek başı, kişi başı TEK özet (tarih listesiyle) | `trip-bulk:{requestId}:{userId}` |
+
+- Yolcular: güzergâh + yön + o tarihte aktif atamalı öğrenciler (§9 roster ile aynı). Plan bildirimi için
+  "o gün" = değişikliğin ilk etkilediği gün.
+- Örnek metinler: "Buca 30 Ağustos Toplama: 6 Ocak'tan itibaren şoför Emre Çelik.", "Buca 30 Ağustos Toplama:
+  7, 8, 9 Ocak günleri araç 35 ABC 123.", "1 Ocak (Yılbaşı) servis yok.". `link`: personel için `/seferler`,
+  veli/öğrenci için `/servisim`, ADMIN için `/servis-plani`.
+
 ## Sözleşme değişiklik günlüğü
 | Tarih | Değişiklik | Gerekçe |
 |---|---|---|
@@ -897,3 +984,4 @@ Frontend:
 | 2026-12-21 | §9 sefer çakışma aralığı planlanan çıkıştan + güzergâh süresi; §10/§30 `clientEventId`/`recordedAt`, idempotent ve geç gönderilen yoklama (V27) | Sprint 10: Sprint 8 denemesinde bulunan çakışma hatası; şoför/hostes yoklaması çekmeyen yerde kaybolmasın |
 | 2026-12-22 | §31 yönetici raporları: devam, dakiklik, doluluk, aylık özet; `format=csv` | Sprint 11: yönetici raporları ve Excel'e aktarma |
 | 2026-12-23 | §32 ödeme hatırlatmaları, borçlu listesi; §17 ayarlara `paymentDueDay`/`reminderDaysBefore`; §13 ekstreye gecikme alanları | Sprint 12 |
+| 2026-12-23 | §33 servis planı, tatil takvimi, aylık takvim, toplu sefer değişikliği/iptali; `TripResponse` + `servicePlanId`/`manuallyModified`; günlük değişiklikte yolculara bildirim | Sprint 14: kullanıcı isteği — seferleri her gün tek tek açmak yerine plan |
