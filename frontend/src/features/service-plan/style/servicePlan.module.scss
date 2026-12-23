@@ -1,0 +1,547 @@
+@use "tokens" as *;
+
+// ── Sekmeler (ödemeler/raporlar deseniyle aynı) ───────────
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: var(--s3) 14px;
+  min-height: var(--tap);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink-3);
+  border-bottom: 2.5px solid transparent;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.tabOn {
+  color: var(--ink);
+  border-bottom-color: var(--brand);
+}
+
+.panel {
+  min-width: 0;
+}
+
+// ── Araç çubuğu ───────────────────────────────────────────
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.toolbarGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.monthNav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.monthLabel {
+  min-width: 140px;
+  text-align: center;
+  font-weight: 700;
+  font-size: var(--fs-lg);
+}
+
+.selectionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--info-line);
+  background: var(--info-bg);
+  border-radius: var(--r-md);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+}
+
+// ── Takvim ızgarası (kendi kartında yatay kaydırma; sayfa taşmaz) ──
+.gridWrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  font-size: var(--fs-xs);
+}
+
+.grid th,
+.grid td {
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  padding: 2px;
+  vertical-align: top;
+}
+
+.dayHead {
+  min-width: 68px;
+  width: 68px;
+  text-align: center;
+  font-weight: 700;
+  padding: var(--s2) 2px !important;
+  background: var(--surface-2);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.dayNum {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+
+.dayWd {
+  display: block;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.weekend {
+  background: var(--surface-sunken);
+}
+
+.holiday {
+  background: repeating-linear-gradient(-45deg, var(--muted-bg), var(--muted-bg) 6px, var(--surface-sunken) 6px, var(--surface-sunken) 12px);
+}
+
+.holidayMark {
+  display: block;
+  color: var(--notice);
+  font-weight: 700;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.today {
+  box-shadow: inset 0 3px 0 var(--brand);
+}
+
+.routeHead {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--surface);
+  min-width: 190px;
+  max-width: 220px;
+  text-align: left;
+  padding: var(--s2) var(--s3) !important;
+  font-weight: 400;
+}
+
+.cornerHead {
+  @extend .routeHead;
+  z-index: 3;
+  background: var(--surface-2);
+  font-weight: 700;
+  vertical-align: bottom !important;
+}
+
+.routeName {
+  display: block;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.routeMeta {
+  display: block;
+  color: var(--ink-3);
+}
+
+.dayCell {
+  min-width: 68px;
+  width: 68px;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+// ── Hücre ────────────────────────────────────────────────
+.cell {
+  appearance: none;
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 5px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+
+  &:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.cellName {
+  font-weight: 700;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cellPlate {
+  @include mono;
+  font-size: 10px;
+  color: var(--ink-3);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cellFlag {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: 9px;
+}
+
+.cell_plan {
+  background: var(--brand-soft);
+  border-color: var(--ok-line);
+}
+
+.cell_modified {
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
+  box-shadow: inset 3px 0 0 var(--bus);
+
+  .cellFlag {
+    color: var(--warn);
+  }
+}
+
+.cell_manual {
+  background: var(--info-bg);
+  border-color: var(--info-line);
+  border-style: dotted;
+
+  .cellFlag {
+    color: var(--info);
+  }
+}
+
+.cell_cancelled {
+  background: var(--danger-bg);
+  border-color: var(--danger-line);
+  color: var(--danger);
+
+  .cellName,
+  .cellPlate {
+    text-decoration: line-through;
+    color: var(--danger);
+  }
+
+  .cellFlag {
+    color: var(--danger);
+  }
+}
+
+.cell_projected {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--line-strong);
+  color: var(--ink-3);
+
+  .cellName {
+    font-weight: 600;
+  }
+}
+
+.cellSelectable {
+  cursor: pointer;
+}
+
+.cellDisabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cellSelected {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+
+  .cellFlag {
+    color: var(--brand);
+  }
+}
+
+// Lejant renkleri
+.swatch_plan {
+  background: var(--brand-soft);
+  border-color: var(--ok-line);
+}
+
+.swatch_modified {
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
+  box-shadow: inset 3px 0 0 var(--bus);
+}
+
+.swatch_manual {
+  background: var(--info-bg);
+  border: 1px dotted var(--info);
+}
+
+.swatch_cancelled {
+  background: var(--danger-bg);
+  border-color: var(--danger-line);
+}
+
+.swatch_projected {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+}
+
+.swatch_holiday {
+  background: repeating-linear-gradient(-45deg, var(--muted-bg), var(--muted-bg) 3px, var(--surface-sunken) 3px, var(--surface-sunken) 6px);
+}
+
+// ── Mobil gün listesi ─────────────────────────────────────
+.dayList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.dayRow {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--s3);
+  align-items: start;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.dayRowDate {
+  display: flex;
+  flex-direction: column;
+  font-weight: 700;
+
+  small {
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+}
+
+.dayRowBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+
+  .cell {
+    min-height: var(--tap);
+    font-size: var(--fs-sm);
+  }
+
+  .cellPlate {
+    font-size: var(--fs-xs);
+  }
+}
+
+.dayRow_holiday {
+  background: var(--muted-bg);
+}
+
+// ── Formlar ──────────────────────────────────────────────
+.weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.weekday {
+  appearance: none;
+  min-width: 52px;
+  min-height: 40px;
+  padding: 0 var(--s3);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink-2);
+  cursor: pointer;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  @include mobile {
+    min-height: var(--tap);
+  }
+}
+
+.weekdayOn {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--ink-inverse);
+}
+
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+}
+
+// ── Tablolar ──────────────────────────────────────────────
+.table {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+
+  :global(.p-datatable-wrapper) {
+    overflow-x: auto;
+  }
+}
+
+.stackCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  justify-content: flex-end;
+}
+
+.yearNav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-weight: 700;
+}
+
+// ── Sonuç listesi ─────────────────────────────────────────
+.skipList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  max-height: 320px;
+  overflow-y: auto;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--s2) var(--s3);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+  }
+}
+
+.skipLabel {
+  font-weight: 700;
+}

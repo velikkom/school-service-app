@@ -11,7 +11,7 @@ import java.time.LocalTime;
  * {@code driverFullName}, {@code hostessFullName}) — HOSTESS araç uç noktasına erişemediği halde sefer
  * kartında plakayı görebilsin diye; {@code plannedStartTime}, {@code version}, {@code
  * cancellationReason}; {@code openCancellationRequestId} sadece tekil detayda doldurulur (liste
- * yanıtlarında {@code null}).
+ * yanıtlarında {@code null}). §33 (V29): {@code servicePlanId}, {@code manuallyModified}.
  */
 public record TripResponse(
         Long id,
@@ -31,11 +31,13 @@ public record TripResponse(
         Instant completedAt,
         Integer version,
         String cancellationReason,
-        Long openCancellationRequestId) {
+        Long openCancellationRequestId,
+        Long servicePlanId,
+        boolean manuallyModified) {
 
     public TripResponse withOpenCancellationRequestId(Long requestId) {
         return new TripResponse(id, routeId, routeName, vehicleId, vehiclePlate, driverId, driverFullName,
                 hostessId, hostessFullName, businessDate, direction, status, plannedStartTime, startedAt,
-                completedAt, version, cancellationReason, requestId);
+                completedAt, version, cancellationReason, requestId, servicePlanId, manuallyModified);
     }
 }

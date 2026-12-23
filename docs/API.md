@@ -956,6 +956,24 @@ plandan üretir. Günlük değişiklik (ör. şoför izinli) yalnız o günün s
   7, 8, 9 Ocak günleri araç 35 ABC 123.", "1 Ocak (Yılbaşı) servis yok.". `link`: personel için `/seferler`,
   veli/öğrenci için `/servisim`, ADMIN için `/servis-plani`.
 
+### Uygulama notları (2026-12-23, backend/frontend teslimi)
+- `POST /api/service-plans` → `201 ServicePlanResponse` (üretim aynı işlemde yapılır, sayılar dönmez);
+  `DELETE` → `204`; `POST /api/service-holidays` → `201 { created, skippedDates }`; `POST /{id}/trips` → `201`.
+- Plan silme: `validFrom >= bugün` ise plan silinir (bugün başlayan planda `validTo = dün` CHECK'i bozardı).
+  Silinen/bitirilen planın personeline "Servis planı sona erdi" bildirimi gider (yolculara gitmez).
+- Üretici, aynı güzergâh+gün+yönde iptal edilmemiş elle açılmış (plansız) sefer varsa yeni sefer açmaz ve atlandı
+  saymaz (çift sefer önlenir). Planın aracı/şoförü/hostesi sonradan pasifse o gün atlanır ve ADMIN'e bildirilir.
+- `POST /{id}/trips`: geçmiş gün, planın öngörmediği gün, pasif güzergâh `400`; tatil veya bu plana bağlı iptal
+  edilmemiş sefer `409`. Tek ve açık istek olduğundan §28 "Sefer oluşturuldu" bildirimi gider.
+- Plan bildirim anahtarı değişiklik ÖNCESİ sürümü kullanır (`service-plan:{id}:v{öncekiVersion}:{userId}`);
+  çıkarılan personel ayrı metin alır. Tatil özetinde anahtar istekte oluşan ilk tatil kaydının id'sidir.
+- Toplu işlemler: her sefer kendi transaction'ında; özet bildirim en sonda ayrı transaction'da (o düşerse sefer
+  değişiklikleri kalır, bildirim yazılmaz). PATCH yalnız gerçekten bir alanı değiştirirse `manuallyModified=true`.
+- Takvim: iptal edilmiş seferler de `TRIP` hücresidir; `PROJECTED` yalnız ufkun son gününden sonra, aktif
+  güzergâhta, tatil olmayan günde. Planın `plannedStartTime`'ı PATCH ile temizlenemez (boş = değişmez).
+- Zamanlayıcı `app.service-plan.scheduler.enabled` (verilmezse `app.notifications.scheduler.enabled`'ı izler);
+  ufuk `SERVICE_PLAN_HORIZON_DAYS` (varsayılan 14).
+
 ## Sözleşme değişiklik günlüğü
 | Tarih | Değişiklik | Gerekçe |
 |---|---|---|

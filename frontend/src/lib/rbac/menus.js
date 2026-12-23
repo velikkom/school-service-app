@@ -8,6 +8,7 @@ const ADMIN = [
     items: [
       { key: "operasyon", label: "Günlük Operasyon", short: "Operasyon", href: "/dashboard", icon: "pi-th-large" },
       { key: "seferler", label: "Seferler", short: "Seferler", href: "/seferler", icon: "pi-car" },
+      { key: "servis-plani", label: "Servis Planı", href: "/servis-plani", icon: "pi-calendar" },
       { key: "konum", label: "Canlı Konum", href: "/konum", icon: "pi-map-marker" },
     ],
   },

@@ -113,4 +113,60 @@ public interface TripRepository extends JpaRepository<Trip, Long>, JpaSpecificat
             + "and not exists (select t2.id from Trip t2 where t2.route = t.route "
             + "and (t2.businessDate > t.businessDate or (t2.businessDate = t.businessDate and t2.id > t.id)))")
     List<Object[]> findLatestVehicleCapacityByRouteIds(@Param("routeIds") java.util.Collection<Long> routeIds);
+
+    // ---------------------------------------------------------------- §33 servis planı (V29)
+
+    /** §33 üretim çakışma denetimi: bir tarih aralığının iptal edilmemiş seferleri (tek sorgu, N+1 yok). */
+    @EntityGraph(attributePaths = {"vehicle", "driver", "hostess", "route"})
+    List<Trip> findByBusinessDateBetweenAndStatusNot(LocalDate from, LocalDate to, TripStatus status);
+
+    /** §33 aylık takvim: ayın tüm seferleri (görüntüleme alanlarıyla). */
+    @EntityGraph(attributePaths = {"route", "vehicle", "driver", "driver.user", "hostess", "hostess.user"})
+    List<Trip> findByBusinessDateBetween(LocalDate from, LocalDate to);
+
+    /** §33 üretim: planlara bağlı (iptal dahil) seferlerin {@code [servicePlanId, businessDate]} çiftleri. */
+    @Query("select t.servicePlanId, t.businessDate from Trip t where t.servicePlanId in :planIds "
+            + "and t.businessDate between :from and :to")
+    List<Object[]> findPlanDays(@Param("planIds") java.util.Collection<Long> planIds, @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    /** §33: plan dışı (servicePlanId NULL), iptal edilmemiş seferlerin {@code [routeId, businessDate]} çiftleri. */
+    @Query("select t.route.id, t.businessDate from Trip t where t.servicePlanId is null and t.status <> :cancelled "
+            + "and t.route.id in :routeIds and t.businessDate between :from and :to")
+    List<Object[]> findManualRouteDays(@Param("routeIds") java.util.Collection<Long> routeIds,
+            @Param("from") LocalDate from, @Param("to") LocalDate to, @Param("cancelled") TripStatus cancelled);
+
+    /** §33 plan güncelleme/silme: plana bağlı, bir tarihten itibaren PLANNED seferlerin id'leri. */
+    @Query("select t.id from Trip t where t.servicePlanId = :planId and t.businessDate >= :from "
+            + "and t.status = com.okulservisi.backend.trip.entity.TripStatus.PLANNED")
+    List<Long> findPlannedIdsByPlanFrom(@Param("planId") Long planId, @Param("from") LocalDate from);
+
+    /** §33 tatil: verilen günlerdeki plandan üretilmiş PLANNED seferlerin id'leri. */
+    @Query("select t.id from Trip t where t.servicePlanId is not null and t.businessDate in :dates "
+            + "and t.status = com.okulservisi.backend.trip.entity.TripStatus.PLANNED")
+    List<Long> findPlannedPlanTripIdsOn(@Param("dates") java.util.Collection<LocalDate> dates);
+
+    /** §33: plana bağlı, iptal edilmemiş sefer var mı (tek gün oluşturma). */
+    boolean existsByServicePlanIdAndBusinessDateAndStatusNot(Long servicePlanId, LocalDate businessDate,
+            TripStatus status);
+
+    /**
+     * §33: birden çok seferi id sırasıyla {@code SELECT ... FOR UPDATE} ile kilitler (kilit sırası sabit — kilitlenme
+     * yok). Dış birleşimli entity graph FOR UPDATE ile kullanılamadığından ilişkiler gerektiğinde yüklenir.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Trip t where t.id in :ids order by t.id")
+    List<Trip> findAllByIdForUpdate(@Param("ids") java.util.Collection<Long> ids);
+
+    /**
+     * §33 "Sefer kaldırma": bağlı kaydı (veli bildirimi, operasyon kaydı, yoklama, yoklama düzeltme talebi, konum)
+     * olan seferlerin id'leri — bunlar silinmez, iptal edilir.
+     */
+    @Query(value = "SELECT t.id FROM trip t WHERE t.id IN (:ids) AND ("
+            + "EXISTS (SELECT 1 FROM trip_absence_notice x WHERE x.trip_id = t.id) "
+            + "OR EXISTS (SELECT 1 FROM trip_incident x WHERE x.trip_id = t.id) "
+            + "OR EXISTS (SELECT 1 FROM attendance_event x WHERE x.trip_id = t.id) "
+            + "OR EXISTS (SELECT 1 FROM attendance_correction_request x WHERE x.trip_id = t.id) "
+            + "OR EXISTS (SELECT 1 FROM vehicle_location x WHERE x.trip_id = t.id))", nativeQuery = true)
+    List<Long> findIdsWithDependents(@Param("ids") java.util.Collection<Long> ids);
 }

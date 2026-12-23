@@ -15,6 +15,7 @@ const RULES = [
   ["/bildirimler", ALL],
   ["/bildirimler/toplu", ADMIN],
   ["/seferler", ["ADMIN", "DRIVER", "HOSTESS"]],
+  ["/servis-plani", ADMIN],
   ["/yoklama", ["DRIVER", "HOSTESS", "PARENT", "STUDENT"]],
   ["/konum", ALL],
   ["/servisim", ["PARENT", "STUDENT"]],

@@ -43,4 +43,16 @@ public interface TripService {
 
     /** Kilitli sefer satırı (yoksa 404) — çağıran transaction içinde. */
     Trip lockById(Long id);
+
+    /**
+     * §33 toplu değişiklik: çağıranın (SERIALIZABLE) transaction'ında §21 PATCH kuralları; sefer başına bildirim
+     * YAZILMAZ (çağıran istek başı özet yazar).
+     */
+    TripUpdateOutcome updateWithoutNotifications(Long id, TripUpdateRequest request);
+
+    /** §33 toplu iptal: çağıranın transaction'ında §9 iptal kuralı; sefer başına bildirim YAZILMAZ. */
+    Trip cancelWithoutNotifications(Long id, String reason);
+
+    /** Mapper'ın okuduğu ilişkileri transaction kapanmadan yükler ({@code open-in-view: false}). */
+    Trip initializeView(Trip trip);
 }

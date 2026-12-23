@@ -86,6 +86,15 @@ public class Trip extends BaseAuditable {
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    /** V29 (§33): seferi üreten servis planı; elle açılan seferde NULL. */
+    @Column(name = "service_plan_id")
+    private Long servicePlanId;
+
+    /** V29 (§33): plana bağlı sefer tek gün düzenlemesiyle (§21 PATCH / toplu değişiklik) değiştirildi; plan
+     * güncellemesi bu seferi korur. */
+    @Column(name = "manually_modified", nullable = false)
+    private boolean manuallyModified;
+
     @Version
     @Column(name = "version", nullable = false)
     private Integer version;

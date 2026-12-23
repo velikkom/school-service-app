@@ -76,6 +76,10 @@ app:
     # ya birebir bu listede ya da son ek listesinin bir alt alan adı olmalı. İki liste boşsa abonelik kabul edilmez.
     allowed-endpoint-hosts: ${PUSH_ALLOWED_ENDPOINT_HOSTS:fcm.googleapis.com,updates.push.services.mozilla.com,web.push.apple.com}
     allowed-endpoint-host-suffixes: ${PUSH_ALLOWED_ENDPOINT_HOST_SUFFIXES:notify.windows.com,push.apple.com}
+  # docs/API.md §33: plandan sefer üretim ufku (bugün dahil gün sayısı). Gece 01:00 zamanlayıcısı
+  # app.service-plan.scheduler.enabled=false ile kapatılır (verilmezse app.notifications.scheduler.enabled izlenir).
+  service-plan:
+    horizon-days: ${SERVICE_PLAN_HORIZON_DAYS:14}
   bootstrap-admin:
     email: ${BOOTSTRAP_ADMIN_EMAIL:}
     password: ${BOOTSTRAP_ADMIN_PASSWORD:}

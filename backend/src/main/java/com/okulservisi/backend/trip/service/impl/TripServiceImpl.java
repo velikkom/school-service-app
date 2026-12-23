@@ -25,13 +25,14 @@ import com.okulservisi.backend.trip.policy.TripAccessGuard;
 import com.okulservisi.backend.trip.policy.TripAudienceResolver;
 import com.okulservisi.backend.trip.repository.TripRepository;
 import com.okulservisi.backend.trip.repository.TripSpecifications;
+import com.okulservisi.backend.trip.service.TripCrewRules;
 import com.okulservisi.backend.trip.service.TripLabels;
+import com.okulservisi.backend.trip.service.TripUpdateOutcome;
 import com.okulservisi.backend.trip.service.TripService;
 import com.okulservisi.backend.user.entity.Role;
 import com.okulservisi.backend.user.entity.User;
 import com.okulservisi.backend.vehicle.entity.Vehicle;
 import com.okulservisi.backend.vehicle.repository.VehicleRepository;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -77,7 +78,7 @@ public class TripServiceImpl implements TripService {
     private final TripAccessGuard tripAccessGuard;
     private final TripAudienceResolver audienceResolver;
     private final OperationalNotificationService notificationService;
-    private final com.okulservisi.backend.route.repository.StopRepository stopRepository;
+    private final TripCrewRules crewRules;
 
     @Override
     public Page<Trip> list(TripSearchCriteria criteria, AuthenticatedUser principal, Pageable pageable) {
@@ -187,6 +188,19 @@ public class TripServiceImpl implements TripService {
     @Override
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public Trip update(Long id, TripUpdateRequest request, AuthenticatedUser principal) {
+        TripUpdateOutcome outcome = applyUpdate(id, request);
+        notifyUpdate(outcome);
+        return outcome.trip();
+    }
+
+    /** §33 toplu değişiklik: §21 kuralları aynen, bildirimler çağıranın özetine bırakılır. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public TripUpdateOutcome updateWithoutNotifications(Long id, TripUpdateRequest request) {
+        return applyUpdate(id, request);
+    }
+
+    private TripUpdateOutcome applyUpdate(Long id, TripUpdateRequest request) {
         if (Boolean.TRUE.equals(request.removeHostess()) && request.hostessId() != null) {
             throw new BadRequestException("hostessId ve removeHostess birlikte gönderilemez.");
         }
@@ -197,7 +211,6 @@ public class TripServiceImpl implements TripService {
         }
         initializeView(trip);
         int previousVersion = trip.getVersion() == null ? 0 : trip.getVersion();
-        String eventPrefix = "trip:" + trip.getId() + ":v" + previousVersion;
 
         LocalTime previousTime = trip.getPlannedStartTime();
         User previousDriverUser = trip.getDriver().getUser();
@@ -230,33 +243,64 @@ public class TripServiceImpl implements TripService {
                 || !previousVehicleId.equals(trip.getVehicle().getId())
                 || previousDriverUser != trip.getDriver().getUser()
                 || previousHostessUser != (trip.getHostess() == null ? null : trip.getHostess().getUser());
-        if (crewOrTimeChanged) assertNoCrewOverlap(trip.getId(), trip.getBusinessDate(), trip.getDirection(), trip.getRoute(),
-                trip.getPlannedStartTime(), trip.getVehicle().getId(), trip.getDriver().getId(),
-                trip.getHostess() == null ? null : trip.getHostess().getId());
+        if (crewOrTimeChanged) {
+            assertNoCrewOverlap(trip.getId(), trip.getBusinessDate(), trip.getDirection(), trip.getRoute(),
+                    trip.getPlannedStartTime(), trip.getVehicle().getId(), trip.getDriver().getId(),
+                    trip.getHostess() == null ? null : trip.getHostess().getId());
+            // §33: plana bağlı seferde tek gün değişikliği; plan güncellemesi bu günü artık değiştirmez.
+            if (trip.getServicePlanId() != null) {
+                trip.setManuallyModified(true);
+            }
+        }
 
         Trip saved = initializeView(tripRepository.saveAndFlush(trip));
+        return new TripUpdateOutcome(saved, previousVersion, previousTime, previousVehicleId, previousDriverUser,
+                previousHostessUser);
+    }
+
+    /** §21 bildirimleri + §33 yolculara araç/şoför/hostes değişikliği (tek birleşik mesaj). */
+    private void notifyUpdate(TripUpdateOutcome outcome) {
+        Trip saved = outcome.trip();
+        String eventPrefix = "trip:" + saved.getId() + ":v" + outcome.previousVersion();
         String label = TripLabels.describe(saved);
 
-        if (!Objects.equals(previousTime, saved.getPlannedStartTime())) {
+        if (outcome.timeChanged()) {
             notificationService.notify(audienceResolver.familyUsers(saved), NotificationCategory.OPERATIONS,
                     "Servis saati değişti",
-                    label + " için planlanan kalkış saati " + TripLabels.time(previousTime) + " yerine "
+                    label + " için planlanan kalkış saati " + TripLabels.time(outcome.previousTime()) + " yerine "
                             + TripLabels.time(saved.getPlannedStartTime()) + " olarak güncellendi.",
                     eventPrefix + ":planned-time", NotificationLinks.MY_SERVICE);
         }
 
         User currentDriverUser = saved.getDriver().getUser();
         User currentHostessUser = saved.getHostess() == null ? null : saved.getHostess().getUser();
-        notifyStaffChange(previousDriverUser, currentDriverUser, "şoför", label, eventPrefix, saved.getId());
-        notifyStaffChange(previousHostessUser, currentHostessUser, "hostes", label, eventPrefix, saved.getId());
+        notifyStaffChange(outcome.previousDriverUser(), currentDriverUser, "şoför", label, eventPrefix, saved.getId());
+        notifyStaffChange(outcome.previousHostessUser(), currentHostessUser, "hostes", label, eventPrefix,
+                saved.getId());
 
-        if (!previousVehicleId.equals(saved.getVehicle().getId())) {
+        if (outcome.vehicleChanged()) {
             notificationService.notify(audienceResolver.staffUsers(saved), NotificationCategory.OPERATIONS,
                     "Sefer aracı değişti",
                     label + " için araç " + saved.getVehicle().getPlate() + " olarak güncellendi.",
                     eventPrefix + ":vehicle", NotificationLinks.trip(saved.getId()));
         }
-        return saved;
+
+        // §33: araç/şoför/hostes değişikliğinde yolcular + veliler (tek birleşik mesaj).
+        List<String> parts = new ArrayList<>();
+        if (outcome.vehicleChanged()) {
+            parts.add("araç " + saved.getVehicle().getPlate());
+        }
+        if (outcome.driverChanged()) {
+            parts.add("şoför " + currentDriverUser.getFullName());
+        }
+        if (outcome.hostessChanged()) {
+            parts.add(currentHostessUser == null ? "hostes yok" : "hostes " + currentHostessUser.getFullName());
+        }
+        if (!parts.isEmpty()) {
+            notificationService.notify(audienceResolver.familyUsers(saved), NotificationCategory.OPERATIONS,
+                    "Servis bilgisi değişti", label + ": " + String.join(", ", parts) + ".",
+                    eventPrefix + ":passengers", NotificationLinks.MY_SERVICE);
+        }
     }
 
     private void notifyStaffChange(User previous, User current, String roleLabel, String label, String eventPrefix,
@@ -333,17 +377,8 @@ public class TripServiceImpl implements TripService {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Trip applyCancellation(Trip trip, String reason) {
-        if (trip.getStatus() != TripStatus.PLANNED && trip.getStatus() != TripStatus.IN_PROGRESS) {
-            throw new ConflictException(
-                    "Sefer PLANNED veya IN_PROGRESS durumda değilken iptal edilemez (mevcut durum: "
-                            + trip.getStatus() + ").");
-        }
-        String cleanReason = reason == null || reason.isBlank() ? null : reason.trim();
-        trip.setStatus(TripStatus.CANCELLED);
-        trip.setCancelledAt(Instant.now());
-        trip.setCancellationReason(cleanReason);
-        Trip saved = initializeView(tripRepository.save(trip));
-
+        Trip saved = cancelLocked(trip, reason);
+        String cleanReason = saved.getCancellationReason();
         String label = TripLabels.describe(saved);
         String body = label + " iptal edildi." + (cleanReason == null ? "" : " Gerekçe: " + cleanReason);
         List<User> recipients = new ArrayList<>(audienceResolver.familyUsers(saved));
@@ -353,6 +388,26 @@ public class TripServiceImpl implements TripService {
         return saved;
     }
 
+    /** §33 toplu iptal: §9 iptal kuralı, sefer başına bildirim yok (çağıran özet yazar). */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Trip cancelWithoutNotifications(Long id, String reason) {
+        return cancelLocked(lockById(id), reason);
+    }
+
+    private Trip cancelLocked(Trip trip, String reason) {
+        if (trip.getStatus() != TripStatus.PLANNED && trip.getStatus() != TripStatus.IN_PROGRESS) {
+            throw new ConflictException(
+                    "Sefer PLANNED veya IN_PROGRESS durumda değilken iptal edilemez (mevcut durum: "
+                            + trip.getStatus() + ").");
+        }
+        String cleanReason = reason == null || reason.isBlank() ? null : reason.trim();
+        trip.setStatus(TripStatus.CANCELLED);
+        trip.setCancelledAt(Instant.now());
+        trip.setCancellationReason(cleanReason);
+        return initializeView(tripRepository.save(trip));
+    }
+
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Trip lockById(Long id) {
@@ -360,7 +415,8 @@ public class TripServiceImpl implements TripService {
     }
 
     /** {@code open-in-view: false}: mapper'ın okuduğu ilişkileri transaction kapanmadan yükler. */
-    private Trip initializeView(Trip trip) {
+    @Override
+    public Trip initializeView(Trip trip) {
         Hibernate.initialize(trip.getRoute());
         Hibernate.initialize(trip.getVehicle());
         Hibernate.initialize(trip.getDriver());
@@ -378,84 +434,17 @@ public class TripServiceImpl implements TripService {
         }
     }
 
-    /** Seferin zaman aralığı (dahil). {@code null} = hesaplanamadı (durak, hedef saat ve planlanan çıkış yok). */
-    private record Window(LocalTime start, LocalTime end) {
-        boolean overlaps(Window o) {
-            return !start.isAfter(o.end) && !o.start.isAfter(end);
-        }
-
-        String label() {
-            return TripLabels.time(start) + "–" + TripLabels.time(end);
-        }
-    }
-
-    /** Sprint 10: güzergâh saatlerinden süre hesaplanamadığında (en az iki farklı saat yoksa) varsayılan sefer süresi. */
-    private static final Duration DEFAULT_TRIP_DURATION = Duration.ofMinutes(60);
-    /** Sprint 10: planlanan çıkış + süre gece yarısını aşarsa aralık burada kesilir. */
-    private static final LocalTime LATEST_WINDOW_END = LocalTime.of(23, 59);
-
     /**
-     * Sprint 10 (docs/API.md §9, 2026-12-21): {@code plannedStart} varsa aralık
-     * {@code [plannedStart, plannedStart + süre]}; süre = güzergâhın durak saatleri ve hedef saatinin en geçi − en
-     * erkeni (en az iki farklı saat yoksa 60 dk; gece yarısını aşarsa 23:59'da kesilir). {@code plannedStart} yoksa
-     * V22'deki gibi güzergâh saatlerinin en erkeni–en geçi; o da yoksa {@code null} (aynı yön kuralı).
-     * Önceki hesap planlanan çıkışı durak saatleriyle aynı kümeye katıyordu: 16:00'ya planlanan bir Toplama seferi
-     * 07:00–16:00'ı kapatıyordu.
-     */
-    private Window windowOf(Route route, LocalTime plannedStart) {
-        List<LocalTime> times = new ArrayList<>();
-        stopRepository.findByRouteIdOrderBySequenceNoAsc(route.getId()).forEach(st -> times.add(st.getPlannedTime()));
-        if (route.getTargetTime() != null) {
-            times.add(route.getTargetTime());
-        }
-        LocalTime routeMin = times.stream().min(LocalTime::compareTo).orElse(null);
-        LocalTime routeMax = times.stream().max(LocalTime::compareTo).orElse(null);
-        if (plannedStart == null) {
-            return routeMin == null ? null : new Window(routeMin, routeMax);
-        }
-        Duration duration = routeMin != null && routeMax.isAfter(routeMin)
-                ? Duration.between(routeMin, routeMax)
-                : DEFAULT_TRIP_DURATION;
-        // LocalTime.plus gece yarısında başa sarar; saniye üzerinden hesaplanıp 23:59'da kesilir.
-        long endSecond = plannedStart.toSecondOfDay() + duration.getSeconds();
-        LocalTime end = endSecond >= LATEST_WINDOW_END.toSecondOfDay()
-                ? LATEST_WINDOW_END
-                : LocalTime.ofSecondOfDay(endSecond);
-        if (end.isBefore(plannedStart)) {
-            end = plannedStart; // 23:59'dan sonraya planlanan çıkış: aralık tek an
-        }
-        return new Window(plannedStart, end);
-    }
-
-    /**
-     * V22 (eski "aynı gün + aynı yön" tekil kısıtlarının yerine): aynı araç, şoför ya da hostes aynı gün zaman
-     * aralığı örtüşen iki (iptal edilmemiş) sefere atanamaz. Aralığı hesaplanamayan seferlerde eski kural geçerlidir:
-     * aynı yön = çakışma. SERIALIZABLE transaction içinde çağrılır (eşzamanlı ekleme 40001 → 409).
+     * V22 + Sprint 10 (bkz. {@link TripCrewRules}): aynı araç, şoför ya da hostes aynı gün zaman aralığı örtüşen iki
+     * (iptal edilmemiş) sefere atanamaz. SERIALIZABLE transaction içinde çağrılır (eşzamanlı ekleme 40001 → 409).
      */
     private void assertNoCrewOverlap(Long excludingTripId, LocalDate businessDate, RouteDirection direction, Route route,
             LocalTime plannedStart, Long vehicleId, Long driverId, Long hostessId) {
-        Window mine = windowOf(route, plannedStart);
-        for (Trip other : tripRepository.findByBusinessDateAndStatusNot(businessDate, TripStatus.CANCELLED)) {
-            if (other.getId().equals(excludingTripId)) {
-                continue;
-            }
-            boolean sameVehicle = other.getVehicle().getId().equals(vehicleId);
-            boolean sameDriver = other.getDriver().getId().equals(driverId);
-            boolean sameHostess = hostessId != null && other.getHostess() != null
-                    && other.getHostess().getId().equals(hostessId);
-            if (!sameVehicle && !sameDriver && !sameHostess) {
-                continue;
-            }
-            Window theirs = windowOf(other.getRoute(), other.getPlannedStartTime());
-            boolean clash = mine == null || theirs == null
-                    ? other.getDirection() == direction
-                    : mine.overlaps(theirs);
-            if (!clash) {
-                continue;
-            }
-            String when = theirs == null ? "aynı yönde" : "saatleri çakışan (" + theirs.label() + ")";
-            String who = sameVehicle ? "Bu araç" : sameDriver ? "Bu şoför" : "Bu hostes";
-            throw new ConflictException(who + ", bu tarihte " + when + " başka bir sefere atanmış.");
+        String conflict = crewRules.findConflict(excludingTripId, direction, route, plannedStart, vehicleId, driverId,
+                hostessId, tripRepository.findByBusinessDateAndStatusNot(businessDate, TripStatus.CANCELLED),
+                crewRules.newCache());
+        if (conflict != null) {
+            throw new ConflictException(conflict);
         }
     }
 

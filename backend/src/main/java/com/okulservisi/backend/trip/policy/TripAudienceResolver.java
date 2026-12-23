@@ -9,6 +9,8 @@ import com.okulservisi.backend.trip.entity.Trip;
 import com.okulservisi.backend.user.entity.Role;
 import com.okulservisi.backend.user.entity.User;
 import com.okulservisi.backend.user.repository.UserRepository;
+import com.okulservisi.backend.route.entity.RouteDirection;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,9 +34,14 @@ public class TripAudienceResolver {
     private final UserRepository userRepository;
 
     public List<Student> rosterStudents(Trip trip) {
+        return rosterStudents(trip.getRoute().getId(), trip.getDirection(), trip.getBusinessDate());
+    }
+
+    /** §33: sefer olmadan (plan bildirimi) güzergâh + yön + tarihte aktif atamalı öğrenciler — roster ile aynı kural. */
+    public List<Student> rosterStudents(Long routeId, RouteDirection direction, LocalDate businessDate) {
         Map<Long, Student> students = new LinkedHashMap<>();
         for (StudentRouteAssignment assignment : assignmentRepository.findActiveByRouteAndDirectionAndBusinessDate(
-                trip.getRoute().getId(), trip.getDirection(), trip.getBusinessDate())) {
+                routeId, direction, businessDate)) {
             students.putIfAbsent(assignment.getStudent().getId(), assignment.getStudent());
         }
         return new ArrayList<>(students.values());
@@ -44,6 +51,15 @@ public class TripAudienceResolver {
     public List<User> familyUsers(Trip trip) {
         List<User> users = new ArrayList<>();
         for (Student student : rosterStudents(trip)) {
+            users.addAll(familyUsersOfStudent(student));
+        }
+        return users;
+    }
+
+    /** §33: güzergâh + yön + tarihteki yolcular ve aktif velileri. */
+    public List<User> familyUsers(Long routeId, RouteDirection direction, LocalDate businessDate) {
+        List<User> users = new ArrayList<>();
+        for (Student student : rosterStudents(routeId, direction, businessDate)) {
             users.addAll(familyUsersOfStudent(student));
         }
         return users;
