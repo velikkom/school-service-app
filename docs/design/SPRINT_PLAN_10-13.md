@@ -54,7 +54,23 @@ Mevcut: `/api/reports/operations/daily-summary`, tahsilat ve alacak özetleri. E
 
 ## Sprint 13 — Teknik borçlar ve bakım
 
-- `ContractRepository.findOverlappingActive` `endDate=null` kırılganlığı (servis katmanı bypass'ı yerine
-  sorgunun kendisi doğru).
-- Bilinen küçük tutarsızlıklar (docs/KNOWN_LIMITATIONS.md taraması), bağımlılıkların güvenli sürümlere
-  güncellenmesi, yavaş test/E2E adımlarının hızlandırılması.
+Kapsam (2026-12-23, koordinatör; API'ye yeni uç nokta eklenmez, davranış değişiklikleri API.md'ye not düşülür):
+
+Backend
+- B1 `ContractRepository.findOverlappingActive`: `endDate=null` (süresiz) sorgunun kendisinde doğru ele alınır;
+  `ContractService`'teki `FAR_FUTURE` bypass'ı kaldırılır.
+- B2 Rapor/doluluk: `assigned` sayısı pasif öğrencileri (`student.is_active=false`) saymaz.
+- B3 Rapor/dakiklik: özet satırı, aynı tablo satırlarından türetilir (tutarsız veride de toplamlar tutar).
+- B4 Ödeme hatırlatma: `sendManual` öğrenci başına ayrı "bugün gönderildi mi" sorgusu yerine tek toplu sorgu.
+- B5 Ödeme hatırlatma: elle gönderilen hatırlatmanın başlığı otomatik "yaklaşan" hatırlatmadan ayrılır.
+- B6 `@Scheduled` metotları `void`; sonuç döndüren iş mantığı ayrı (test edilebilir) metotta.
+- B7 Borçlu listesinde veli sıralaması Türkçe alfabeye göre deterministik (DB collation'a bağlı değil).
+
+Frontend
+- F1 Konum kuyruğu (`ssp.locq.*`) ve yoklama çevrimdışı kuyruğu oturumdaki kullanıcıya bağlanır: başka
+  kullanıcının (aynı telefonda çıkış/giriş) bekleyen kayıtları gönderilmez; çıkışta temizlenir.
+- F2 Telefon saati kayması: istemci, sunucu yanıtlarındaki `Date` başlığından saat farkını hesaplar ve
+  `recordedAt`'i buna göre düzeltir; "gelecekte olamaz" (400) alan kuyruk kaydı kalıcı olarak takılı kalmaz.
+
+Bakım (koordinatör)
+- Bağımlılıkların güvenlik açığı olan sürümlerden yama sürümlerine güncellenmesi (npm audit / Maven).
