@@ -47,6 +47,8 @@ test("raporlar: ADMIN tüm sekmeleri açar ve devam raporunu CSV olarak indirir"
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Excel'e aktar" }).click(),
   ]);
+  // Toast kısa ömürlü: dosya okunmadan önce kontrol edilir.
+  await expect(page.locator(".p-toast").getByText("Dosya indirildi").first()).toBeVisible();
   expect(download.suggestedFilename()).toBe(`rapor-devam-${originalFrom}_${toValue}.csv`);
   const file = await download.path();
   expect(file).toBeTruthy();
@@ -54,5 +56,4 @@ test("raporlar: ADMIN tüm sekmeleri açar ve devam raporunu CSV olarak indirir"
   expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   const text = bytes.subarray(3).toString("utf8");
   expect(text.split("\r\n")[0]).toBe("Öğrenci ID;Ad Soyad;Okul;Güzergâhlar;Sefer;Bindi;Gelmedi;Kayıt yok;Devamsızlık oranı");
-  await expect(page.locator(".p-toast").getByText("Dosya indirildi").first()).toBeVisible();
 });

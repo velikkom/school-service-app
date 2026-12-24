@@ -102,7 +102,7 @@ for ($run = 1; $run -le $Runs; $run++) {
       JWT_SECRET = $jwtSecret; JWT_ACCESS_TOKEN_TTL_MINUTES = "15"; JWT_REFRESH_TOKEN_TTL_DAYS = "1"; JWT_REFRESH_TOKEN_TTL_DAYS_REMEMBER_ME = "30"
       BOOTSTRAP_ADMIN_EMAIL = $adminEmail; BOOTSTRAP_ADMIN_PASSWORD = $adminPassword; BOOTSTRAP_ADMIN_FULL_NAME = "E2E Yonetici"
       CORS_ALLOWED_ORIGINS = "http://localhost:$FrontPort"; SWAGGER_ENABLED = "false"
-      MAIL_HOST = "127.0.0.1"; MAIL_PORT = "$MailSmtp"; MAIL_FROM = "no-reply@e2e.example.test"
+      MAIL_HOST = "127.0.0.1"; MAIL_PORT = "$MailSmtp"; MAIL_FROM = "no-reply@e2e.example.test"; MANAGEMENT_HEALTH_MAIL_ENABLED = "false"
       RESET_PASSWORD_BASE_URL = "http://localhost:$FrontPort/sifre-sifirla"
       REGISTRATION_VERIFICATION_BASE_URL = "http://localhost:$FrontPort/e-posta-dogrula"
       OAUTH_REDIRECT_BASE_URL = "http://localhost:$FrontPort"; INTERNAL_SERVICE_KEY = $internalKey; DATA_ENCRYPTION_KEY = $dataKey

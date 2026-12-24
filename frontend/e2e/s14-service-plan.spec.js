@@ -147,7 +147,7 @@ test("servis planı: plan oluştur, takvimde gör, bir günün şoförünü değ
     await page.getByPlaceholder(/Yılbaşı, Yarıyıl/).fill(holidayName);
     await page.getByRole("button", { name: "Tatil ekle" }).click();
     await expectToast(page, "1 tatil günü eklendi");
-    await expect(page.getByRole("cell", { name: holidayName })).toBeVisible();
+    await expect(page.getByRole("cell", { name: holidayName, exact: true })).toBeVisible();
     const holidays = await api("GET", `/api/service-holidays?year=${holidayDay.slice(0, 4)}`);
     holidayId = holidays.find((h) => h.date === holidayDay)?.id ?? null;
     expect(holidayId).not.toBeNull();
